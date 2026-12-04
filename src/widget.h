@@ -47,12 +47,14 @@ void SetCardChart(bool chart);
 void SetLightTheme(bool light);
 // Draws a rounded plate in the taskbar's colours behind the text (kept across Create/Destroy).
 void SetBackground(bool on);
-// Icon above the percentage instead of beside it, when the taskbar is tall enough (kept across Create/Destroy).
-void SetStacked(bool on);
 // Include '%' after numeric battery levels (kept across Create/Destroy).
 void SetShowPercentSign(bool on);
-// Device icon inside a ring that fills with the charge, instead of icon + percentage (kept across Create/Destroy).
-void SetRingStyle(bool on);
+// How each device is drawn (kept across Create/Destroy):
+//  * Icon: icon + percentage in one row
+//  * Compact: icon above the percentage, narrower; only where the taskbar is tall enough, else Icon
+//  * Ring: the device icon inside a ring that fills with the charge; one-row taskbars only, else Icon
+enum class Style { Icon = 0, Compact = 1, Ring = 2 };
+void SetStyle(Style style);
 // Small wireless mark after the level of devices on a 2.4 GHz receiver (kept across Create/Destroy).
 void SetConnectionIcons(bool on);
 // The strip's content as one line of text (glyphs from Segoe Fluent Icons), for `--text`.

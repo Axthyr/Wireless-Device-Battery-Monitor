@@ -66,10 +66,11 @@ constexpr UINT PLACEHOLDER_ID = 1;
 constexpr UINT ALERT_ICON_ID = 2;
 
 enum MenuId : UINT {
-    ID_REFRESH = 100, ID_AUTOSTART, ID_HIDE_LAST_KNOWN, ID_WIDGET_BACKGROUND, ID_EXIT, ID_MODE_WIDGET, ID_MODE_TRAY, ID_SUPPORT, ID_REPORT,
-    ID_BRAND_COLORS, ID_STACKED, ID_SHOW_DISCONNECTED, ID_RECORD_HISTORY, ID_DIM_SLEEPING,
-    ID_TRAY_WHEN_EMPTY, ID_MAKE_ROOM, ID_FAR_LEFT, ID_PERCENT_SIGN, ID_RING_STYLE, ID_BEFORE_APPS, ID_CONNECTION_ICONS, ID_KEEP_MOUSE_LAST_KNOWN, ID_SHORT_RUNTIME_ALERT, ID_HOVER_CHART, ID_TRAY_DEVICE_ICONS, ID_ANIMATE_CHARGING, ID_TRACK_SINCE, ID_TRACK_AWAKE, ID_TRACK_EMPTY, ID_RUNTIME_WIDGET, ID_MODE_MYFINDER, ID_CHARGED_ALERT, ID_TIERED_ALERTS, ID_DASHBOARD,
+    ID_REFRESH = 100, ID_AUTOSTART, ID_HIDE_LAST_KNOWN, ID_WIDGET_BACKGROUND, ID_EXIT, ID_SUPPORT, ID_REPORT,
+    ID_BRAND_COLORS, ID_SHOW_DISCONNECTED, ID_RECORD_HISTORY, ID_DIM_SLEEPING,
+    ID_TRAY_WHEN_EMPTY, ID_MAKE_ROOM, ID_FAR_LEFT, ID_PERCENT_SIGN, ID_BEFORE_APPS, ID_CONNECTION_ICONS, ID_KEEP_MOUSE_LAST_KNOWN, ID_SHORT_RUNTIME_ALERT, ID_HOVER_CHART, ID_ANIMATE_CHARGING, ID_TRACK_SINCE, ID_TRACK_AWAKE, ID_TRACK_EMPTY, ID_RUNTIME_WIDGET, ID_MODE_MYFINDER, ID_CHARGED_ALERT, ID_TIERED_ALERTS, ID_DASHBOARD,
     ID_PLACE_AUTO, ID_PLACE_TOP, ID_PLACE_TRAY, ID_PLACE_BOTTOM,  // "Position on a vertical taskbar"
+    ID_STYLE_ICON, ID_STYLE_COMPACT, ID_STYLE_RING, ID_STYLE_TRAY_ICON, ID_STYLE_TRAY_PERCENT,  // "Battery style"
     ID_POSITION_FIRST = 700,  // "Position on the taskbar": ID_POSITION_FIRST + 0..5, then the custom value
     ID_POLL_FIRST = 500,  // "Check battery every": ID_POLL_FIRST + 0..7
     ID_LIMIT_OFF = 600, ID_LIMIT_FIRST,  // "Notify when charged to": off, then alerts::kChargeLimits
@@ -117,13 +118,12 @@ bool g_tieredAlerts = true;   // extra low-battery warnings at 10% and 5% (PR #3
 bool g_shortRuntimeAlert = true;  // "charge today" notification when the time-to-empty is under 12 h (menu option)
 bool g_hoverChart = true;      // 24-hour chart in the card shown when the mouse rests on a device
 bool g_animateCharging = false;  // charging icons fill in a loop on the taskbar (menu option, PR #2463)
-bool g_trayDeviceIcons = false;  // tray mode: device symbol + level bar instead of the number (PR #1632)
+bool g_trayDeviceIcons = false;  // tray icons show the device symbol + level bar instead of the number (PR #1632)
 bool g_runtimeWidget = false;  // optionally show estimated remaining hours instead of % in taskbar widget
 std::wstring g_widgetMonitor = L"all";  // which taskbars show the widget: "all", "main" or one monitor id
 bool g_widgetBackground = false;  // draw a plate behind the taskbar text (transparent taskbar themes)
-bool g_stacked = false;      // icon above the percentage (menu option)
 bool g_showPercentSign = true;  // include '%' in taskbar battery labels (menu option)
-bool g_ringStyle = false;  // device icon inside a battery ring (menu option, PR #110)
+widget::Style g_widgetStyle = widget::Style::Icon;  // "Battery style" on the taskbar; the fourth style, Tray, is !g_wantWidget
 bool g_connectionIcons = false;  // wireless mark for 2.4 GHz devices (menu option, PR #2277)
 bool g_makeRoom = true;      // step past other apps' taskbar widgets (menu option)
 // "Position on the taskbar": distance from the notification area in DPI-independent pixels. Stored as
@@ -505,12 +505,24 @@ void SetWidgetMonitor(const std::wstring& v) {
     SaveWidgetMonitor(v);
     widget::SetMonitorChoice(v);
 }
-bool LoadStacked() { return LoadBoolSetting(L"StackedLayout", false); }
-void SaveStacked(bool on) { SaveBoolSetting(L"StackedLayout", on); }
+// "Battery style" on the taskbar. It replaced two switches, "StackedLayout" and "RingStyle" (stacked won
+// when both were on), which are read once when the new value is not there yet.
+widget::Style LoadWidgetStyle() {
+    DWORD v = 0, sz = sizeof(v);
+    if (RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, L"WidgetStyle", RRF_RT_REG_DWORD, nullptr, &v, &sz) == ERROR_SUCCESS)
+        return v == (DWORD)widget::Style::Compact ? widget::Style::Compact
+             : v == (DWORD)widget::Style::Ring    ? widget::Style::Ring : widget::Style::Icon;
+    if (LoadBoolSetting(L"StackedLayout", false)) return widget::Style::Compact;
+    return LoadBoolSetting(L"RingStyle", false) ? widget::Style::Ring : widget::Style::Icon;
+}
+void SaveWidgetStyle(widget::Style style) {
+    DWORD v = (DWORD)style;
+    RegSetKeyValueW(HKEY_CURRENT_USER, kSettingsKey, L"WidgetStyle", REG_DWORD, &v, sizeof(v));
+    RegDeleteKeyValueW(HKEY_CURRENT_USER, kSettingsKey, L"StackedLayout");
+    RegDeleteKeyValueW(HKEY_CURRENT_USER, kSettingsKey, L"RingStyle");
+}
 bool LoadShowPercentSign() { return LoadBoolSetting(L"ShowPercentSign", true); }
 void SaveShowPercentSign(bool on) { SaveBoolSetting(L"ShowPercentSign", on); }
-bool LoadRingStyle() { return LoadBoolSetting(L"RingStyle", false); }
-void SaveRingStyle(bool on) { SaveBoolSetting(L"RingStyle", on); }
 bool LoadConnectionIcons() { return LoadBoolSetting(L"ConnectionIcons", false); }
 void SaveConnectionIcons(bool on) { SaveBoolSetting(L"ConnectionIcons", on); }
 widget::VerticalPlace LoadVerticalPlace() {
@@ -1268,22 +1280,16 @@ void SetConnectionIcons(bool on) {
     widget::SetConnectionIcons(on);
 }
 
-void SetRingStyle(bool on) {
-    g_ringStyle = on;
-    SaveRingStyle(on);
-    widget::SetRingStyle(on);
+void SetWidgetStyle(widget::Style style) {
+    g_widgetStyle = style;
+    SaveWidgetStyle(style);
+    widget::SetStyle(style);
 }
 
 void SetShowPercentSign(bool on) {
     g_showPercentSign = on;
     SaveShowPercentSign(on);
     widget::SetShowPercentSign(on);
-}
-
-void SetStacked(bool on) {
-    g_stacked = on;
-    SaveStacked(on);
-    widget::SetStacked(on);
 }
 
 void SetMakeRoom(bool on) {
@@ -1540,23 +1546,29 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     // Display settings (PR #3292): how and where the devices are shown, in one submenu.
     HMENU display = CreatePopupMenu();
-    AppendMenuW(display, MF_STRING | (g_wantWidget && !g_myFinder ? MF_CHECKED : 0), ID_MODE_WIDGET,
-                T(L"Show on the taskbar (icon + percentage)"));
-    AppendMenuW(display, MF_STRING | (!g_wantWidget ? MF_CHECKED : 0), ID_MODE_TRAY, T(L"Show as tray icons"));
-    // Offered once MyDockFinder is running, or while it is the chosen mode.
-    if (g_myFinder || FindWindowW(L"MyFinderApp", nullptr))
-        AppendMenuW(display, MF_STRING | (g_wantWidget && g_myFinder ? MF_CHECKED : 0), ID_MODE_MYFINDER,
-                    T(L"Show on MyDockFinder (experimental)"));
-    AppendMenuW(display, MF_STRING | (g_trayDeviceIcons ? MF_CHECKED : 0) | (g_wantWidget ? MF_GRAYED : 0), ID_TRAY_DEVICE_ICONS,
-                T(L"Tray icons show the device type"));
+    {   // Battery style: three ways of drawing the taskbar strip, or tray icons
+        HMENU sub = CreatePopupMenu();
+        AppendMenuW(sub, MF_STRING, ID_STYLE_ICON, T(L"Icon"));
+        AppendMenuW(sub, MF_STRING, ID_STYLE_COMPACT, T(L"Icon (compact)"));
+        AppendMenuW(sub, MF_STRING, ID_STYLE_RING, T(L"Ring"));
+        AppendMenuW(sub, MF_STRING, ID_STYLE_TRAY_ICON, T(L"Tray (device icon)"));
+        AppendMenuW(sub, MF_STRING, ID_STYLE_TRAY_PERCENT, T(L"Tray (battery percentage)"));
+        UINT checked = !g_wantWidget                           ? (g_trayDeviceIcons ? ID_STYLE_TRAY_ICON : ID_STYLE_TRAY_PERCENT)
+                     : g_widgetStyle == widget::Style::Compact ? ID_STYLE_COMPACT
+                     : g_widgetStyle == widget::Style::Ring    ? ID_STYLE_RING : ID_STYLE_ICON;
+        CheckMenuRadioItem(sub, ID_STYLE_ICON, ID_STYLE_TRAY_PERCENT, checked, MF_BYCOMMAND);
+        AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
+        // Offered once MyDockFinder is running, or while it is chosen.
+        if (g_myFinder || FindWindowW(L"MyFinderApp", nullptr))
+            AppendMenuW(sub, MF_STRING | (g_myFinder ? MF_CHECKED : 0) | (g_wantWidget ? 0 : MF_GRAYED), ID_MODE_MYFINDER,
+                        T(L"Show on MyDockFinder (experimental)"));
+        AppendMenuW(display, MF_POPUP, (UINT_PTR)sub, T(L"Battery style"));
+    }
     AppendMenuW(display, MF_SEPARATOR, 0, nullptr);
     UINT bgFlags = MF_STRING | (g_widgetBackground ? MF_CHECKED : 0) | (g_wantWidget ? 0 : MF_GRAYED);
     AppendMenuW(display, bgFlags, ID_WIDGET_BACKGROUND, T(L"Background behind taskbar text (for transparent taskbars)"));
-    AppendMenuW(display, MF_STRING | (g_stacked ? MF_CHECKED : 0) | (g_wantWidget ? 0 : MF_GRAYED), ID_STACKED, T(L"Icons above percentages (narrower)"));
     AppendMenuW(display, MF_STRING | (g_showPercentSign ? MF_CHECKED : 0) | (g_wantWidget ? 0 : MF_GRAYED), ID_PERCENT_SIGN,
                 T(L"Show percent sign (%)"));
-    AppendMenuW(display, MF_STRING | (g_ringStyle ? MF_CHECKED : 0) | (g_wantWidget ? 0 : MF_GRAYED), ID_RING_STYLE,
-                T(L"Ring style (icon inside a battery ring)"));
     AppendMenuW(display, MF_STRING | (g_animateCharging ? MF_CHECKED : 0) | (g_wantWidget ? 0 : MF_GRAYED), ID_ANIMATE_CHARGING,
                 T(L"Animate charging devices"));
     AppendMenuW(display, MF_STRING | (g_connectionIcons ? MF_CHECKED : 0) | (g_wantWidget ? 0 : MF_GRAYED), ID_CONNECTION_ICONS,
@@ -1741,11 +1753,6 @@ void RunMenuCommand(UINT cmd, const MenuContext& ctx) {
             SaveBoolSetting(L"AnimateCharging", g_animateCharging);
             widget::SetAnimateCharging(g_animateCharging);
             break;
-        case ID_TRAY_DEVICE_ICONS:
-            g_trayDeviceIcons = !g_trayDeviceIcons;
-            SaveBoolSetting(L"TrayDeviceIcons", g_trayDeviceIcons);
-            for (auto& [k, e] : g_entries) ApplyEntry(e);
-            break;
         case ID_RUNTIME_WIDGET: g_runtimeWidget = !g_runtimeWidget; SaveRuntimeWidget(g_runtimeWidget); UpdateWidget(); break;
         case ID_WIDGET_BACKGROUND: SetWidgetBackground(!g_widgetBackground); break;
         case ID_MONITOR_ALL: SetWidgetMonitor(L"all"); break;
@@ -1753,9 +1760,7 @@ void RunMenuCommand(UINT cmd, const MenuContext& ctx) {
         case ID_LANG_ADD: i18n::OpenUserFolder(); break;
         case ID_MONITOR_MAIN: SetWidgetMonitor(L"main"); break;
         case ID_BRAND_COLORS: SetBrandColors(!g_brandColors); break;
-        case ID_STACKED: SetStacked(!g_stacked); break;
         case ID_PERCENT_SIGN: SetShowPercentSign(!g_showPercentSign); break;
-        case ID_RING_STYLE: SetRingStyle(!g_ringStyle); break;
         case ID_CONNECTION_ICONS: SetConnectionIcons(!g_connectionIcons); break;
         case ID_MAKE_ROOM: SetMakeRoom(!g_makeRoom); break;
         case ID_PLACE_AUTO: SetWidgetPlace(widget::VerticalPlace::Auto); break;
@@ -1770,17 +1775,27 @@ void RunMenuCommand(UINT cmd, const MenuContext& ctx) {
             if (!g_beforeApps && g_farLeft) SetFarLeft(false);
             SetBeforeApps(!g_beforeApps);
             break;
-        case ID_MODE_WIDGET:
-        case ID_MODE_MYFINDER:
-            if (g_myFinder != (cmd == ID_MODE_MYFINDER)) {
-                g_myFinder = cmd == ID_MODE_MYFINDER;
-                SaveBoolSetting(L"MyFinderWidget", g_myFinder);
-                widget::SetMyFinder(g_myFinder);
-                g_useWidget = false;  // the host changed: Reconcile re-creates the strip and refreshes it
-            }
+        case ID_STYLE_ICON:
+        case ID_STYLE_COMPACT:
+        case ID_STYLE_RING:
+            SetWidgetStyle(cmd == ID_STYLE_COMPACT ? widget::Style::Compact
+                           : cmd == ID_STYLE_RING  ? widget::Style::Ring : widget::Style::Icon);
             SetMode(true);
             break;
-        case ID_MODE_TRAY: SetMode(false); break;
+        case ID_STYLE_TRAY_ICON:
+        case ID_STYLE_TRAY_PERCENT:
+            g_trayDeviceIcons = cmd == ID_STYLE_TRAY_ICON;
+            SaveBoolSetting(L"TrayDeviceIcons", g_trayDeviceIcons);
+            for (auto& [k, e] : g_entries) ApplyEntry(e);  // already in the tray: redraw the icons now
+            SetMode(false);
+            break;
+        case ID_MODE_MYFINDER:
+            g_myFinder = !g_myFinder;
+            SaveBoolSetting(L"MyFinderWidget", g_myFinder);
+            widget::SetMyFinder(g_myFinder);
+            g_useWidget = false;  // the host changed: Reconcile re-creates the strip and refreshes it
+            SetMode(true);
+            break;
         case ID_SUPPORT: ShellExecuteW(nullptr, L"open", L"https://github.com/sponsors/krisgfx9", nullptr, nullptr, SW_SHOWNORMAL); break;
         case ID_REPORT: report::Show(g_inst, g_hwnd); break;
         case ID_UPDATE: updates::Activate(g_hwnd); break;
@@ -1843,11 +1858,13 @@ bool KeepsMenuOpen(UINT id) {
         case ID_AUTOSTART: case ID_HIDE_LAST_KNOWN: case ID_KEEP_MOUSE_LAST_KNOWN: case ID_TRAY_WHEN_EMPTY:
         case ID_SHOW_DISCONNECTED: case ID_DIM_SLEEPING: case ID_RECORD_HISTORY: case ID_LIMIT_OFF:
         case ID_CHARGED_ALERT: case ID_TIERED_ALERTS: case ID_SHORT_RUNTIME_ALERT: case ID_HOVER_CHART:
-        case ID_TRACK_SINCE: case ID_TRACK_AWAKE: case ID_TRACK_EMPTY: case ID_ANIMATE_CHARGING: case ID_TRAY_DEVICE_ICONS:
+        case ID_TRACK_SINCE: case ID_TRACK_AWAKE: case ID_TRACK_EMPTY: case ID_ANIMATE_CHARGING:
         case ID_RUNTIME_WIDGET: case ID_WIDGET_BACKGROUND: case ID_MONITOR_ALL: case ID_MONITOR_MAIN: case ID_BRAND_COLORS:
-        case ID_STACKED: case ID_PERCENT_SIGN: case ID_RING_STYLE: case ID_CONNECTION_ICONS: case ID_MAKE_ROOM:
+        case ID_PERCENT_SIGN: case ID_CONNECTION_ICONS: case ID_MAKE_ROOM:
         case ID_PLACE_AUTO: case ID_PLACE_TOP: case ID_PLACE_TRAY: case ID_PLACE_BOTTOM: case ID_FAR_LEFT: case ID_BEFORE_APPS:
-        case ID_MODE_WIDGET: case ID_MODE_MYFINDER: case ID_MODE_TRAY: case ID_AUTO_UPDATE:
+        case ID_STYLE_ICON: case ID_STYLE_COMPACT: case ID_STYLE_RING: case ID_STYLE_TRAY_ICON: case ID_STYLE_TRAY_PERCENT:
+        case ID_MODE_MYFINDER:
+        case ID_AUTO_UPDATE:
             return true;
     }
     if (id >= ID_POSITION_FIRST && id < ID_POSITION_FIRST + ARRAYSIZE(POSITION_OFFSETS)) return true;  // not "Custom..."
@@ -2576,16 +2593,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     widget::SetAnimateCharging(g_animateCharging);
     g_widgetBackground = LoadWidgetBackground();
     g_brandColors = LoadBrandColors();
-    g_stacked = LoadStacked();
+    g_widgetStyle = LoadWidgetStyle();
+    widget::SetStyle(g_widgetStyle);
     g_makeRoom = LoadMakeRoom();
     widget::SetMakeRoom(g_makeRoom);
     g_farLeft = LoadFarLeft();
     g_pollIntervalMs = LoadPollSeconds() * 1000;
-    widget::SetStacked(g_stacked);
     g_showPercentSign = LoadShowPercentSign();
     widget::SetShowPercentSign(g_showPercentSign);
-    g_ringStyle = LoadRingStyle();
-    widget::SetRingStyle(g_ringStyle);
     g_connectionIcons = LoadConnectionIcons();
     widget::SetConnectionIcons(g_connectionIcons);
     g_verticalPlace = LoadVerticalPlace();

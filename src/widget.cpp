@@ -17,9 +17,8 @@ bool g_chartOn = true;  // the hover card's 24-hour chart (menu option)
 UINT g_clickMsg;
 bool g_light, g_hover;
 bool g_background;  // opaque rounded plate behind the text, for transparent / restyled taskbars
-bool g_stacked;     // icon above the percentage (menu option, PR #525)
 bool g_showPercentSign = true;  // '%' after numeric levels (menu option, PR #1386)
-bool g_ringStyle;   // device icon inside a ring that fills with the charge (menu option, PR #110)
+widget::Style g_style = widget::Style::Icon;  // icon + %, compact (icon above %, PR #525) or ring (PR #110)
 bool g_animateCharging;  // charging icons fill green in a loop (menu option, PR #2463)
 bool g_connectionIcons;  // wireless mark after 2.4 GHz devices' levels (menu option, PR #2277)
 bool g_vertical;    // the primary taskbar is docked left or right: one block per device, stacked (PR #321)
@@ -784,7 +783,7 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
     HFONT text = MakeFont(Px(13), FW_NORMAL, L"Segoe UI Variable Text", L"Segoe UI", Px(12));
     HFONT caption = MakeFont(std::max(8, Px(7)), FW_SEMIBOLD, L"Segoe UI Variable Text", L"Segoe UI");  // never under 8 px
     // Ring style (PR #110) is drawn in the normal one-row layout only; stacked and vertical keep the text.
-    const bool ring = g_ringStyle && !g_stacked && barH <= barW;
+    const bool ring = g_style == widget::Style::Ring && barH <= barW;
     HFONT ringIcons = ring ? MakeFont(Px(11), FW_NORMAL, L"Segoe Fluent Icons", L"Segoe MDL2 Assets") : nullptr;
 
     std::vector<Piece> out;
@@ -870,7 +869,7 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
     bool vertical = barH > barW;  // per bar: a secondary taskbar can be docked differently from the main one
     const int stackedBarRoom = hasBar ? barRoom : 0;
     const int stackedPadding = Px(6);  // Minimum space above and below the stack.
-    bool stacked = !vertical && g_stacked && !slots.empty() &&
+    bool stacked = !vertical && g_style == widget::Style::Compact && !slots.empty() &&
                    barH >= iconH + rowGap + textH + stackedBarRoom + 2 * stackedPadding;
     if (vertical) {
         // One block per device, centred in the bar's width: icon, then the percentage (and bolt) under it.
@@ -2070,20 +2069,14 @@ void SetConnectionIcons(bool on) {
     if (g_wnd) Reposition();
 }
 
-void SetRingStyle(bool on) {
-    g_ringStyle = on;
+void SetStyle(Style style) {
+    g_style = style;
     PaintAll();
     if (g_wnd) Reposition();
 }
 
 void SetShowPercentSign(bool on) {
     g_showPercentSign = on;
-    PaintAll();
-    if (g_wnd) Reposition();
-}
-
-void SetStacked(bool on) {
-    g_stacked = on;
     PaintAll();
     if (g_wnd) Reposition();
 }
