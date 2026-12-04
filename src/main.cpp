@@ -1484,6 +1484,7 @@ void ShowMenu() {
         AppendMenuW(sub, MF_STRING, base + DEV_HISTORY, T(L"Battery history..."));
         icons.SetLast(sub, 0xE81C);  // History
         AppendMenuW(sub, MF_STRING, base + DEV_DASHBOARD, T(L"View in dashboard..."));
+        icons.SetLast(sub, 0xF246);  // ViewDashboard
         std::wstring line = DisplayName(*e) + L"  ·  " + StatusText(*e);
         AppendMenuW(m, MF_POPUP | (IsHidden(k) ? 0 : MF_CHECKED), (UINT_PTR)sub, line.c_str());
         icons.SetLast(m, widget::DeviceGlyph(e->st.kind, e->st.via == L"Bluetooth"));
@@ -1684,6 +1685,7 @@ void ShowMenu() {
     AppendMenuW(m, updateFlags, ID_AUTO_UPDATE, T(L"Automatically check for updates"));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING, ID_EXIT, T(L"Exit"));
+    icons.Set(m, ID_DASHBOARD, false, 0xF246);       // ViewDashboard
     icons.Set(m, ID_REFRESH, false, 0xE72C);         // Refresh
     icons.Set(m, ID_REPORT, false, 0xE897);          // Help
     icons.Set(m, ID_SUPPORT, false, 0xEB51);         // Heart
