@@ -1436,11 +1436,21 @@ void OpenDashboard(const std::wstring& key) {
     if (!key.empty()) dashboard::SelectDevice(key);
 }
 
-void ShowMenu() {
-    ApplyMenuTheme(g_lightTaskbar);
-    MenuIcons icons(g_lightTaskbar);  // freed after the menu closes
-    HMENU m = CreatePopupMenu();
+// What a built menu's ids refer to, for running the command that was chosen.
+struct MenuContext {
     std::vector<std::wstring> keys;  // device index -> device key; menu id ID_DEVICE_FIRST + index * DEV_STRIDE + command
+    std::vector<i18n::Language> languages;          // ID_LANG_FIRST + index
+    std::vector<widget::MonitorOption> monitors;    // ID_MONITOR_FIRST + index
+    HBITMAP russianFlag = nullptr;                  // PR #1754
+    MenuContext() = default;
+    MenuContext(const MenuContext&) = delete;
+    MenuContext& operator=(const MenuContext&) = delete;
+    ~MenuContext() { if (russianFlag) DeleteObject(russianFlag); }
+};
+
+HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
+    HMENU m = CreatePopupMenu();
+    std::vector<std::wstring>& keys = ctx.keys;
     std::vector<TrayEntry*> all = OrderedEntries(false), shown = OrderedEntries(true);
     if (all.empty()) AppendMenuW(m, MF_STRING | MF_GRAYED, 0, T(L"No devices with battery info found"));
     else AppendMenuW(m, MF_STRING | MF_GRAYED, 0, T(L"Point at a device to show, hide or move it"));
@@ -1600,7 +1610,8 @@ void ShowMenu() {
     AppendMenuW(display, MF_STRING | (g_runtimeWidget ? MF_CHECKED : 0) | (g_wantWidget ? 0 : MF_GRAYED), ID_RUNTIME_WIDGET,
                 T(L"Show estimated time instead of % (when available)"));
     // With more than one monitor: choose which taskbars show the widget (all, main only, or one monitor).
-    auto monitors = widget::OtherMonitors();
+    auto& monitors = ctx.monitors;
+    monitors = widget::OtherMonitors();
     if (monitors.size() > 31) monitors.resize(31);
     if (!monitors.empty()) {
         HMENU sub = CreatePopupMenu();
@@ -1638,9 +1649,10 @@ void ShowMenu() {
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     // Language: automatic, every built-in or user-added language (in its own name), and a way to add one.
     i18n::Init();  // picks up language files added since the last time
-    auto languages = i18n::Available();
+    auto& languages = ctx.languages;
+    languages = i18n::Available();
     if (languages.size() > 64) languages.resize(64);
-    HBITMAP russianFlag = LoadBitmapW(g_inst, L"FLAG_RU");  // PR #1754
+    HBITMAP russianFlag = ctx.russianFlag = LoadBitmapW(g_inst, L"FLAG_RU");
     {
         HMENU sub = CreatePopupMenu();
         AppendMenuW(sub, MF_STRING, ID_LANG_AUTO, T(L"Automatic (Windows language)"));
@@ -1695,26 +1707,13 @@ void ShowMenu() {
     icons.Set(m, ID_SUPPORT, false, 0xEB51);         // Heart
     icons.Set(m, ID_UPDATE, false, 0xE777);          // UpdateRestore
     icons.Set(m, ID_EXIT, false, 0xE711);            // Cancel
-    POINT pt;
-    GetCursorPos(&pt);
-    SetForegroundWindow(g_hwnd);
-    // Opened from the taskbar, the menu must not overlap it: Windows only keeps a menu inside the monitor,
-    // so its last items (Exit) ended up under the taskbar. Excluding the taskbar's rectangle makes Windows
-    // open the menu above it (below / beside it for a top or side taskbar).
-    TPMPARAMS tpm{ sizeof(tpm) };
-    HWND under = GetAncestor(WindowFromPoint(pt), GA_ROOT);
-    wchar_t cls[32] = {};
-    if (under) GetClassNameW(under, cls, ARRAYSIZE(cls));
-    bool fromTaskbar = !wcscmp(cls, L"Shell_TrayWnd") || !wcscmp(cls, L"Shell_SecondaryTrayWnd");
-    if (fromTaskbar) GetWindowRect(under, &tpm.rcExclude);
-    bool sideBar = fromTaskbar && tpm.rcExclude.bottom - tpm.rcExclude.top > tpm.rcExclude.right - tpm.rcExclude.left;
-    UINT cmd = TrackPopupMenuEx(m, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON | (sideBar ? TPM_HORIZONTAL : TPM_VERTICAL) |
-                                       (i18n::Rtl() ? TPM_LAYOUTRTL : 0),
-                                pt.x, pt.y, g_hwnd, fromTaskbar ? &tpm : nullptr);
-    PostMessageW(g_hwnd, WM_NULL, 0, 0);
-    DestroyMenu(m);
-    if (russianFlag) DeleteObject(russianFlag);
-    memory_trim::Soon();
+    return m;
+}
+
+void RunMenuCommand(UINT cmd, const MenuContext& ctx) {
+    const auto& keys = ctx.keys;
+    const auto& languages = ctx.languages;
+    const auto& monitors = ctx.monitors;
     switch (cmd) {
         case ID_REFRESH: SetEvent(g_refreshEvt); break;
         case ID_AUTOSTART: SetAutostart(!AutostartEnabled()); break;
@@ -1833,6 +1832,150 @@ void ShowMenu() {
                 }
             }
     }
+}
+
+// Ticking an option or picking a choice keeps the menu open, so several can be changed in one go. Native
+// menus close on any choice, so a message filter takes the click (or Enter) on such an item, runs it, and
+// brings the open menu up to date from a freshly built copy. Commands that open a window, ask something,
+// reorder the devices or change the language still close the menu.
+struct OpenMenu { HMENU root = nullptr; MenuContext* ctx = nullptr; } g_openMenu;
+
+bool KeepsMenuOpen(UINT id) {
+    switch (id) {
+        case ID_AUTOSTART: case ID_HIDE_LAST_KNOWN: case ID_KEEP_MOUSE_LAST_KNOWN: case ID_TRAY_WHEN_EMPTY:
+        case ID_SHOW_DISCONNECTED: case ID_DIM_SLEEPING: case ID_RECORD_HISTORY: case ID_LIMIT_OFF:
+        case ID_CHARGED_ALERT: case ID_TIERED_ALERTS: case ID_SHORT_RUNTIME_ALERT: case ID_HOVER_CARD: case ID_HOVER_CHART:
+        case ID_TRACK_SINCE: case ID_TRACK_AWAKE: case ID_TRACK_EMPTY: case ID_ANIMATE_CHARGING: case ID_TRAY_DEVICE_ICONS:
+        case ID_RUNTIME_WIDGET: case ID_WIDGET_BACKGROUND: case ID_MONITOR_ALL: case ID_MONITOR_MAIN: case ID_BRAND_COLORS:
+        case ID_STACKED: case ID_PERCENT_SIGN: case ID_RING_STYLE: case ID_CONNECTION_ICONS: case ID_MAKE_ROOM:
+        case ID_PLACE_AUTO: case ID_PLACE_TOP: case ID_PLACE_TRAY: case ID_PLACE_BOTTOM: case ID_FAR_LEFT: case ID_BEFORE_APPS:
+        case ID_MODE_WIDGET: case ID_MODE_MYFINDER: case ID_MODE_TRAY: case ID_AUTO_UPDATE:
+            return true;
+    }
+    if (id >= ID_POSITION_FIRST && id < ID_POSITION_FIRST + ARRAYSIZE(POSITION_OFFSETS)) return true;  // not "Custom..."
+    if (id >= ID_LIMIT_FIRST && id < ID_LIMIT_FIRST + (UINT)alerts::kChargeLimitCount) return true;
+    if (id >= ID_POLL_FIRST && id < ID_POLL_FIRST + ARRAYSIZE(POLL_SECONDS)) return true;
+    if (id >= ID_MONITOR_FIRST && id < ID_MONITOR_FIRST + 31) return true;
+    if (id >= ID_DEVICE_FIRST) {
+        UINT slot = (id - ID_DEVICE_FIRST) % DEV_STRIDE;
+        return slot == DEV_TOGGLE || slot == DEV_ALERT_DEFAULT || slot == DEV_ALERT_OFF ||
+               (slot >= DEV_ALERT_FIRST && slot < DEV_ALERT_FIRST + (UINT)alerts::kThresholdCount);
+    }
+    return false;
+}
+
+// Copies check marks, grayed states and labels from `fresh` onto the open menu `live`, item by item. Where the
+// two differ in shape (an item came or went), that part is left as it is.
+void SyncMenu(HMENU live, HMENU fresh) {
+    int n = GetMenuItemCount(live);
+    if (n != GetMenuItemCount(fresh)) return;
+    for (int i = 0; i < n; i++) {
+        wchar_t liveText[256] = {}, freshText[256] = {};
+        MENUITEMINFOW a{ sizeof(a) }, b{ sizeof(b) };
+        a.fMask = b.fMask = MIIM_ID | MIIM_STATE | MIIM_SUBMENU | MIIM_FTYPE | MIIM_STRING;
+        a.dwTypeData = liveText; a.cch = ARRAYSIZE(liveText);
+        b.dwTypeData = freshText; b.cch = ARRAYSIZE(freshText);
+        if (!GetMenuItemInfoW(live, i, TRUE, &a) || !GetMenuItemInfoW(fresh, i, TRUE, &b)) continue;
+        if ((a.fType & MFT_SEPARATOR) || (b.fType & MFT_SEPARATOR)) continue;
+        if ((a.hSubMenu != nullptr) != (b.hSubMenu != nullptr) || (!a.hSubMenu && a.wID != b.wID)) continue;
+        MENUITEMINFOW set{ sizeof(set) };
+        set.fMask = MIIM_STATE | MIIM_FTYPE;
+        set.fState = (a.fState & MFS_HILITE) | (b.fState & (MFS_CHECKED | MFS_GRAYED));
+        set.fType = (a.fType & ~MFT_RADIOCHECK) | (b.fType & MFT_RADIOCHECK);  // a dot, not a tick, for a picked choice
+        if (wcscmp(liveText, freshText)) { set.fMask |= MIIM_STRING; set.dwTypeData = freshText; }
+        SetMenuItemInfoW(live, i, TRUE, &set);
+        if (a.hSubMenu) SyncMenu(a.hSubMenu, b.hSubMenu);
+    }
+}
+
+BOOL CALLBACK RedrawMenuWindow(HWND w, LPARAM) {
+    wchar_t cls[16] = {};
+    GetClassNameW(w, cls, ARRAYSIZE(cls));
+    if (!wcscmp(cls, L"#32768")) InvalidateRect(w, nullptr, TRUE);
+    return TRUE;
+}
+
+// The item Enter would choose: the highlighted one in the open submenu deepest down.
+bool HighlightedItem(HMENU menu, UINT& id, UINT& state) {
+    for (int i = 0, n = GetMenuItemCount(menu); i < n; i++) {
+        MENUITEMINFOW mii{ sizeof(mii) };
+        mii.fMask = MIIM_ID | MIIM_STATE | MIIM_SUBMENU | MIIM_FTYPE;
+        if (!GetMenuItemInfoW(menu, i, TRUE, &mii) || !(mii.fState & MFS_HILITE)) continue;
+        if (mii.hSubMenu) return HighlightedItem(mii.hSubMenu, id, state);
+        if (mii.fType & MFT_SEPARATOR) return false;
+        id = mii.wID;
+        state = mii.fState;
+        return true;
+    }
+    return false;
+}
+
+LRESULT CALLBACK KeepMenuOpenFilter(int code, WPARAM wp, LPARAM lp) {
+    const MSG* msg = reinterpret_cast<const MSG*>(lp);
+    if (code == MSGF_MENU && g_openMenu.root && msg &&
+        (msg->message == WM_LBUTTONUP || msg->message == WM_RBUTTONUP ||  // TPM_RIGHTBUTTON: either button chooses
+         (msg->message == WM_KEYDOWN && msg->wParam == VK_RETURN))) {
+        UINT id = 0, state = 0;
+        bool found = false;
+        if (msg->message != WM_KEYDOWN) {
+            HWND under = WindowFromPoint(msg->pt);
+            wchar_t cls[16] = {};
+            if (under) GetClassNameW(under, cls, ARRAYSIZE(cls));
+            HMENU menu = !wcscmp(cls, L"#32768") ? (HMENU)SendMessageW(under, MN_GETHMENU, 0, 0) : nullptr;
+            int pos = menu ? MenuItemFromPoint(nullptr, menu, msg->pt) : -1;
+            MENUITEMINFOW mii{ sizeof(mii) };
+            mii.fMask = MIIM_ID | MIIM_STATE | MIIM_SUBMENU | MIIM_FTYPE;
+            if (pos >= 0 && GetMenuItemInfoW(menu, pos, TRUE, &mii) && !mii.hSubMenu && !(mii.fType & MFT_SEPARATOR)) {
+                id = mii.wID;
+                state = mii.fState;
+                found = true;
+            }
+        } else {
+            found = HighlightedItem(g_openMenu.root, id, state);
+        }
+        if (found && !(state & MFS_DISABLED) && KeepsMenuOpen(id)) {
+            RunMenuCommand(id, *g_openMenu.ctx);
+            MenuIcons scratchIcons(g_lightTaskbar);
+            MenuContext scratch;
+            HMENU fresh = BuildMenu(scratchIcons, scratch);
+            SyncMenu(g_openMenu.root, fresh);
+            DestroyMenu(fresh);
+            EnumThreadWindows(GetCurrentThreadId(), RedrawMenuWindow, 0);
+            return TRUE;  // swallowed: the menu stays open
+        }
+    }
+    return CallNextHookEx(nullptr, code, wp, lp);
+}
+
+void ShowMenu() {
+    ApplyMenuTheme(g_lightTaskbar);
+    MenuIcons icons(g_lightTaskbar);  // freed after the menu closes
+    MenuContext ctx;
+    HMENU m = BuildMenu(icons, ctx);
+    POINT pt;
+    GetCursorPos(&pt);
+    SetForegroundWindow(g_hwnd);
+    // Opened from the taskbar, the menu must not overlap it: Windows only keeps a menu inside the monitor,
+    // so its last items (Exit) ended up under the taskbar. Excluding the taskbar's rectangle makes Windows
+    // open the menu above it (below / beside it for a top or side taskbar).
+    TPMPARAMS tpm{ sizeof(tpm) };
+    HWND under = GetAncestor(WindowFromPoint(pt), GA_ROOT);
+    wchar_t cls[32] = {};
+    if (under) GetClassNameW(under, cls, ARRAYSIZE(cls));
+    bool fromTaskbar = !wcscmp(cls, L"Shell_TrayWnd") || !wcscmp(cls, L"Shell_SecondaryTrayWnd");
+    if (fromTaskbar) GetWindowRect(under, &tpm.rcExclude);
+    bool sideBar = fromTaskbar && tpm.rcExclude.bottom - tpm.rcExclude.top > tpm.rcExclude.right - tpm.rcExclude.left;
+    g_openMenu = { m, &ctx };
+    HHOOK hook = SetWindowsHookExW(WH_MSGFILTER, KeepMenuOpenFilter, nullptr, GetCurrentThreadId());
+    UINT cmd = TrackPopupMenuEx(m, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON | (sideBar ? TPM_HORIZONTAL : TPM_VERTICAL) |
+                                       (i18n::Rtl() ? TPM_LAYOUTRTL : 0),
+                                pt.x, pt.y, g_hwnd, fromTaskbar ? &tpm : nullptr);
+    if (hook) UnhookWindowsHookEx(hook);
+    g_openMenu = {};
+    PostMessageW(g_hwnd, WM_NULL, 0, 0);
+    DestroyMenu(m);
+    memory_trim::Soon();
+    RunMenuCommand(cmd, ctx);
 }
 
 // ---- worker thread ----------------------------------------------------------------------------
