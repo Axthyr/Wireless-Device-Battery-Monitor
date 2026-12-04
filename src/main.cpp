@@ -1495,6 +1495,14 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
             AppendMenuW(alertMenu, MF_STRING | (selectedThreshold == level ? MF_CHECKED : 0),
                         base + DEV_ALERT_FIRST + i, label.c_str());
         }
+        for (int i = 0, n = GetMenuItemCount(alertMenu); i < n; i++) {  // one choice: a dot, not a tick
+            MENUITEMINFOW mii{ sizeof(mii) };
+            mii.fMask = MIIM_FTYPE;
+            if (GetMenuItemInfoW(alertMenu, i, TRUE, &mii) && !(mii.fType & MFT_SEPARATOR)) {
+                mii.fType |= MFT_RADIOCHECK;
+                SetMenuItemInfoW(alertMenu, i, TRUE, &mii);
+            }
+        }
         AppendMenuW(sub, MF_POPUP, (UINT_PTR)alertMenu, T(L"Battery alerts"));
         icons.SetLast(sub, 0xEA8F);  // Ringer
         AppendMenuW(sub, MF_STRING, base + DEV_HISTORY, T(L"Battery history..."));
