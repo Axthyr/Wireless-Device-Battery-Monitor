@@ -724,7 +724,8 @@ Mask Halo(const Mask& m, int r) {
 
 // One drawn piece of the strip. Normal pieces follow each other from left to right. A piece with an
 // `anchor` (index of an earlier piece) is a caption: drawn over that piece, `bx`/`by` from its top-left
-// corner, and taking no room of its own. Branded devices add a glow behind the glyph and a level bar.
+// corner, and taking no room of its own. Every level gets a thin bar under it; branded devices add a glow
+// behind the glyph.
 struct Piece {
     Mask m;
     Rgb color;
@@ -732,7 +733,7 @@ struct Piece {
     int gapAfter;
     int anchor = -1;
     int bx = 0, by = 0;
-    int barPct = -1;  // >= 0: thin level bar under the text (branded devices)
+    int barPct = -1;  // >= 0: thin level bar under the text
     Rgb barColor{};
     Mask halo;        // glow drawn behind the glyph (branded devices)
     int haloR = 0, haloAlpha = 0;
@@ -831,10 +832,10 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
         out.push_back(std::move(icon));
         std::wstring t = !it.text.empty() ? it.text : it.percent >= 0 ? std::to_wstring(it.percent) + (g_showPercentSign ? L"%" : L"") : L"?";
         Piece label{ RenderMask(t, text, g_light), tc, a, mark || link ? Px(2) : 0 };
-        if (branded && it.percent >= 0) {
+        if (it.percent >= 0) {
             label.barPct = it.percent;
-            // The icon carries the brand; the bar shows the state: blue while charging, red when low.
-            label.barColor = it.charging && !it.full ? charge : it.low ? red : accent;
+            // Blue while charging, red when low; otherwise the brand color, or the percentage's own color.
+            label.barColor = it.charging && !it.full ? charge : it.low ? red : branded ? accent : tc;
         }
         out.push_back(std::move(label));
         if (mark) out.push_back({ RenderMask(std::wstring(1, it.full ? kCheck : kBolt), bolt, g_light), it.full ? full : charge, a, 0 });
@@ -857,7 +858,7 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
 
     height = barH;
     const int rowGap = Px(2);
-    const int barRoom = Px(3) + std::max(2, Px(2));  // space for a brand level bar under the text
+    const int barRoom = Px(3) + std::max(2, Px(2));  // space for the level bar under the text
     int iconH = 0, textH = 0;
     bool hasBar = false;
     for (const Slot& s : slots) {
