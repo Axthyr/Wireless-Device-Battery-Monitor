@@ -867,7 +867,7 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
     }
     bool vertical = barH > barW;  // per bar: a secondary taskbar can be docked differently from the main one
     const int stackedBarRoom = hasBar ? barRoom : 0;
-    const int stackedPadding = Px(6);  // Minimum space above and below the stack.
+    const int stackedPadding = Px(2);  // Minimum space above and below the stack (small: fits 40 px taskbars).
     bool stacked = !vertical && g_style == widget::Style::Compact && !slots.empty() &&
                    barH >= iconH + rowGap + textH + stackedBarRoom + 2 * stackedPadding;
     if (vertical) {
