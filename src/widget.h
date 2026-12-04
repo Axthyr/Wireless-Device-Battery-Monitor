@@ -40,10 +40,10 @@ wchar_t DeviceGlyph(DeviceKind kind, bool bluetooth);
 bool Create(HINSTANCE inst, HWND notifyWnd, UINT clickMsg, bool lightTheme);
 void Destroy();
 bool Alive();
-void SetItems(const std::vector<WidgetItem>& items, const std::wstring& tooltip);
-// The card shown when the mouse rests on a device (on by default), and its 24-hour chart (on by default).
-// With the card off, the summary is shown as a plain tooltip instead.
-void SetCardOptions(bool card, bool chart);
+// `summary`: every device's level as text, the strip's window name (read by screen readers).
+void SetItems(const std::vector<WidgetItem>& items, const std::wstring& summary);
+// The 24-hour chart in the card shown when the mouse rests on a device (on by default).
+void SetCardChart(bool chart);
 void SetLightTheme(bool light);
 // Draws a rounded plate in the taskbar's colours behind the text (kept across Create/Destroy).
 void SetBackground(bool on);

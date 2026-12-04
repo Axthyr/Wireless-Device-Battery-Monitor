@@ -5,7 +5,6 @@
 
 #include "i18n.h"
 
-#include <commctrl.h>
 #include <uiautomation.h>
 #include <algorithm>
 #include <climits>
@@ -13,8 +12,8 @@
 
 namespace {
 
-HWND g_wnd, g_taskbar, g_tip, g_notify, g_rebar;
-bool g_cardOn = true, g_chartOn = true;  // hover card and its 24-hour chart (menu options); card off = plain tooltip
+HWND g_wnd, g_taskbar, g_notify, g_rebar;
+bool g_chartOn = true;  // the hover card's 24-hour chart (menu option)
 UINT g_clickMsg;
 bool g_light, g_hover;
 bool g_background;  // opaque rounded plate behind the text, for transparent / restyled taskbars
@@ -587,17 +586,6 @@ bool FarLeftX(HWND bar, int width, int& x) {
         }
     ReleaseSRWLockShared(&g_wbLock);
     return ok;
-}
-
-void ApplyTipTheme() {
-    if (!g_tip) return;
-    using SetWindowThemeFn = HRESULT(WINAPI*)(HWND, LPCWSTR, LPCWSTR);
-    static HMODULE ux = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    static auto setTheme = ux ? (SetWindowThemeFn)GetProcAddress(ux, "SetWindowTheme") : nullptr;
-    if (setTheme) {
-        setTheme(g_tip, g_light ? L"Explorer" : L"DarkMode_Explorer", nullptr);
-        SendMessageW(g_tip, WM_THEMECHANGED, 0, 0);
-    }
 }
 
 wchar_t Glyph(DeviceKind k, bool bluetooth) {
@@ -1267,31 +1255,11 @@ void PositionMirror(Mirror& m) {
 }
 
 // The summary text is the strip's window name, so screen readers still read the levels.
-// The summary text is the strip's window name (read by screen readers) and the plain tooltip's text, which is
-// shown instead of the card when the card is turned off.
 void SetSummary(HWND w) {
-    const wchar_t* text = g_tipText.empty() ? L"BatteryHub" : g_tipText.c_str();
-    SetWindowTextW(w, text);
-    if (!g_tip) return;
-    TTTOOLINFOW ti{ sizeof(ti) };
-    ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
-    ti.hwnd = g_notify;
-    ti.uId = (UINT_PTR)w;
-    ti.lpszText = const_cast<wchar_t*>(text);
-    TTTOOLINFOW probe{ sizeof(probe) };
-    probe.hwnd = g_notify;
-    probe.uId = (UINT_PTR)w;
-    bool known = SendMessageW(g_tip, TTM_GETTOOLINFOW, 0, (LPARAM)&probe) != 0;
-    SendMessageW(g_tip, known ? TTM_UPDATETIPTEXTW : TTM_ADDTOOLW, 0, (LPARAM)&ti);
+    SetWindowTextW(w, g_tipText.empty() ? L"BatteryHub" : g_tipText.c_str());
 }
 
 void DestroyMirror(Mirror& m) {
-    if (g_tip) {
-        TTTOOLINFOW ti{ sizeof(ti) };
-        ti.hwnd = g_notify;
-        ti.uId = (UINT_PTR)m.wnd;
-        SendMessageW(g_tip, TTM_DELTOOLW, 0, (LPARAM)&ti);
-    }
     if (m.wnd && IsWindow(m.wnd)) DestroyWindow(m.wnd);
     m.wnd = nullptr;
 }
@@ -1847,7 +1815,6 @@ LRESULT CALLBACK WidgetProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             TRACKMOUSEEVENT t{ sizeof(t), TME_LEAVE, h, 0 };
             TrackMouseEvent(&t);
             SetHover(h, true);
-            if (!g_cardOn) return 0;  // card turned off: the plain tooltip shows the summary instead
             POINT p{ (short)LOWORD(lp), (short)HIWORD(lp) };
             int k = ItemAt(h, p);
             if (k != g_hoverItem || h != g_cardStrip) {
@@ -1974,15 +1941,6 @@ bool Create(HINSTANCE inst, HWND notifyWnd, UINT clickMsg, bool lightTheme) {
                                                  0, 0, WINEVENT_OUTOFCONTEXT);
     }
 
-    INITCOMMONCONTROLSEX icc{ sizeof(icc), ICC_WIN95_CLASSES };
-    InitCommonControlsEx(&icc);
-    g_tip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX, 0, 0, 0, 0,
-                            notifyWnd, nullptr, inst, nullptr);
-    if (g_tip) {
-        ApplyTipTheme();
-        SendMessageW(g_tip, TTM_SETMAXTIPWIDTH, 0, 600);
-        SendMessageW(g_tip, TTM_ACTIVATE, !g_cardOn, 0);  // the card replaces it while the card is on
-    }
     SetSummary(g_wnd);
     if (!g_myFinder) WatchWidgetsButton(g_taskbar);
     g_lastDpi = Dpi();
@@ -2021,7 +1979,6 @@ void Destroy() {
     g_primaryHidden = false;  // the next Create() decides again
     if (g_wbWake) WatchWidgetsButton(nullptr);
     if (g_card) { DestroyWindow(g_card); g_card = nullptr; }
-    if (g_tip) { DestroyWindow(g_tip); g_tip = nullptr; }
     g_cardItem = g_hoverItem = -1;
     g_cardStrip = nullptr;
     g_composition.Reset();
@@ -2068,12 +2025,9 @@ void SetItems(const std::vector<WidgetItem>& items, const std::wstring& tooltip)
     }
 }
 
-void SetCardOptions(bool card, bool chart) {
-    g_cardOn = card;
+void SetCardChart(bool chart) {
     g_chartOn = chart;
-    if (g_tip) SendMessageW(g_tip, TTM_ACTIVATE, !card, 0);
-    if (!card) HideCard();
-    else if (g_cardItem != -1 && g_cardStrip && IsWindow(g_cardStrip)) ShowCard(g_cardStrip, g_cardItem);
+    if (g_cardItem != -1 && g_cardStrip && IsWindow(g_cardStrip)) ShowCard(g_cardStrip, g_cardItem);
 }
 
 void SetLightTheme(bool light) {
@@ -2082,7 +2036,6 @@ void SetLightTheme(bool light) {
         if (foreground != myfinder::Foreground::Unknown) light = foreground == myfinder::Foreground::Dark;
     }
     g_light = light;
-    ApplyTipTheme();
     PaintAll();
     if (g_cardItem != -1 && g_cardStrip && IsWindow(g_cardStrip)) ShowCard(g_cardStrip, g_cardItem);
 }
@@ -2252,7 +2205,6 @@ bool Reposition() {
         auto foreground = FinderForeground(g_taskbar);
         if (foreground != myfinder::Foreground::Unknown && g_light != (foreground == myfinder::Foreground::Dark)) {
             g_light = foreground == myfinder::Foreground::Dark;
-            ApplyTipTheme();
             Paint();
         }
         RECT bar{};
