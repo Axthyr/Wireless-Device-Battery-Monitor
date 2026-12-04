@@ -1427,6 +1427,15 @@ void MoveEntry(const std::wstring& key, int dir) {
     UpdateWidget();
 }
 
+// Opens the device dashboard with the current readings, on `key`'s details when given.
+void OpenDashboard(const std::wstring& key) {
+    dashboard::Show(g_hwnd);
+    std::vector<DeviceStatus> live;
+    for (auto& [k, e] : g_entries) live.push_back(e.st);
+    dashboard::UpdateDevices(live, battery_history::GetStore());
+    if (!key.empty()) dashboard::SelectDevice(key);
+}
+
 void ShowMenu() {
     ApplyMenuTheme(g_lightTaskbar);
     MenuIcons icons(g_lightTaskbar);  // freed after the menu closes
@@ -1710,14 +1719,7 @@ void ShowMenu() {
         case ID_DIM_SLEEPING: SetDimSleeping(!g_dimSleeping); break;
         case ID_RECORD_HISTORY: g_recordHistory = !g_recordHistory; SaveRecordHistory(g_recordHistory); UpdateWidget(); break;
         case ID_LIMIT_OFF: SetChargeLimit(0); break;
-        case ID_DASHBOARD:
-            dashboard::Show(g_hwnd);
-            {
-                std::vector<DeviceStatus> live;
-                for (auto& [k, e] : g_entries) live.push_back(e.st);
-                dashboard::UpdateDevices(live, battery_history::GetStore());
-            }
-            break;
+        case ID_DASHBOARD: OpenDashboard(L""); break;
         case ID_CHARGED_ALERT: g_chargedAlert = !g_chargedAlert; SaveBoolSetting(L"ChargedAlert", g_chargedAlert); break;
         case ID_TIERED_ALERTS: g_tieredAlerts = !g_tieredAlerts; SaveBoolSetting(L"TieredAlerts", g_tieredAlerts); break;
         case ID_SHORT_RUNTIME_ALERT: g_shortRuntimeAlert = !g_shortRuntimeAlert; SaveBoolSetting(L"ShortRuntimeAlert", g_shortRuntimeAlert); break;
@@ -1809,10 +1811,7 @@ void ShowMenu() {
                     case DEV_RESET_NAME: ResetDeviceName(key); break;
                     case DEV_ALERT_DEFAULT: SetAlertOverride(key, alerts::kUseDefault); break;
                     case DEV_ALERT_OFF: SetAlertOverride(key, alerts::kDisabled); break;
-                    case DEV_DASHBOARD:
-                        dashboard::Show(g_hwnd);
-                        dashboard::SelectDevice(key);
-                        break;
+                    case DEV_DASHBOARD: OpenDashboard(key); break;
                     case DEV_HISTORY: {
                         auto it = g_entries.find(key);
                         if (it != g_entries.end())
@@ -2457,6 +2456,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     LoadAliases();
     LoadAlertThresholds();
     battery_history::Initialize(g_demo);
+    battery_history::SetDashboardOpener(OpenDashboard);
     battery_intelligence::Initialize(g_demo);
     Reconcile();
     UpdatePlaceholder();  // something to click on until the first poll finishes

@@ -83,6 +83,7 @@ Requires 4 readings, 2 hours and 3 percentage points of decline. =
 Blue: recorded battery; green: measured increase =
 Trend estimates are approximate; missing samples are not inferred. =
 Clear device history =
+Return to dashboard = 
 Clear battery history for this device? =
 Could not save history changes. =
 Hide last known / asleep devices =
