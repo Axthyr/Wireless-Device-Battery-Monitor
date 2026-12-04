@@ -695,14 +695,17 @@ Accent AccentFor(const DeviceStatus& s) { return g_brandColors ? BrandOf(s) : Ac
 HICON IconFor(int pct, bool charging, bool dim, Accent accent, wchar_t glyph = 0) {
     Rgb fg = Foreground();
     BrandColor bc = AccentColor(accent, g_lightTaskbar);
-    // With brand colors the bar is the brand's above the low-battery level (no orange band), as on the taskbar.
+    const bool branded = accent != Accent::None;
+    const Rgb brand{ bc.r, bc.g, bc.b };
+    // A branded device's digits (or symbol) carry the brand color and the bar shows the state: blue while
+    // charging, red when low, else the brand color (no orange band).
     Rgb bar = charging        ? Rgb{ 0, 170, 255 }
             : pct <= LOW_BATTERY ? Rgb{ 232, 32, 48 }
-            : accent != Accent::None ? Rgb{ bc.r, bc.g, bc.b }
+            : branded         ? brand
             : pct <= 30       ? Rgb{ 255, 150, 0 }
                               : Rgb{ 30, 190, 90 };
-    Rgb text = (!charging && pct >= 0 && pct <= LOW_BATTERY) ? Rgb{ 240, 50, 60 } : fg;
-    if (glyph) return RenderIcon(std::wstring(1, glyph), pct, fg, bar, dim, true);
+    Rgb text = branded ? brand : (!charging && pct >= 0 && pct <= LOW_BATTERY) ? Rgb{ 240, 50, 60 } : fg;
+    if (glyph) return RenderIcon(std::wstring(1, glyph), pct, branded ? brand : fg, bar, dim, true);
     std::wstring t = pct < 0 ? L"?" : std::to_wstring(pct);
     return RenderIcon(t, pct, text, bar, dim);
 }

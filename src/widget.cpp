@@ -796,11 +796,9 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
         bool branded = it.accent != Accent::None;
         BrandColor bc = AccentColor(it.accent, g_light);
         Rgb accent{ bc.r, bc.g, bc.b };
-        // Where the brand color is used, charging (blue) and low battery (red) still win.
-        Rgb brandTint = it.charging && !it.full ? charge : it.low ? red : accent;
         if (ring) {
             // The arc is the charge: red when low, blue while charging, else the brand color (if any); the
-            // faint full circle is the track. The device glyph takes the brand color too, with the same overrides.
+            // faint full circle is the track. The device glyph keeps the brand color, so the brand still shows.
             int d = Px(28);
             d += d & 1;  // even, so the ring and the icon share an exact centre
             Mask track, arc;
@@ -810,7 +808,7 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
             Piece arcPiece{ std::move(arc), it.charging ? charge : it.low ? red : branded ? accent : fg, a, 0 };
             arcPiece.anchor = base;
             out.push_back(std::move(arcPiece));
-            Piece glyph{ RenderMask(std::wstring(1, Glyph(it.kind, it.bluetooth)), ringIcons, g_light), branded ? brandTint : fg, a, 0 };
+            Piece glyph{ RenderMask(std::wstring(1, Glyph(it.kind, it.bluetooth)), ringIcons, g_light), branded ? accent : fg, a, 0 };
             glyph.anchor = base;
             glyph.bx = (d - glyph.m.w) / 2;
             glyph.by = (d - glyph.m.h) / 2;
@@ -823,7 +821,7 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
         bool link = !mark && g_connectionIcons && it.wirelessLink;  // wireless mark otherwise (opt-in)
         size_t glyph = out.size();
         slots.push_back({ (int)glyph, (int)glyph + 1, mark || link ? (int)glyph + 2 : -1 });
-        Piece icon{ RenderMask(std::wstring(1, Glyph(it.kind, it.bluetooth)), icons, g_light), branded ? brandTint : fg, a, Px(5) };
+        Piece icon{ RenderMask(std::wstring(1, Glyph(it.kind, it.bluetooth)), icons, g_light), branded ? accent : fg, a, Px(5) };
         if (branded && !it.dim) {
             icon.haloR = Px(3);
             icon.halo = Halo(icon.m, icon.haloR);
@@ -835,7 +833,8 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
         Piece label{ RenderMask(t, text, g_light), tc, a, mark || link ? Px(2) : 0 };
         if (branded && it.percent >= 0) {
             label.barPct = it.percent;
-            label.barColor = brandTint;
+            // The icon carries the brand; the bar shows the state: blue while charging, red when low.
+            label.barColor = it.charging && !it.full ? charge : it.low ? red : accent;
         }
         out.push_back(std::move(label));
         if (mark) out.push_back({ RenderMask(std::wstring(1, it.full ? kCheck : kBolt), bolt, g_light), it.full ? full : charge, a, 0 });
@@ -1523,6 +1522,7 @@ void ShowCard(HWND strip, int item) {
     std::vector<std::pair<long long, int>> chart;
     Mask axisLeft, axisNow, axisEnd;
     Rgb barColor = fg;
+    Rgb chartColor = fg;  // the 24-hour chart: the brand color when there is one, else the bar's
     if (message) {
         size_t start = 0;
         while (start <= g_tipText.size()) {
@@ -1562,6 +1562,9 @@ void ShowCard(HWND strip, int item) {
         barColor = it.low ? red : it.charging ? charge : it.full ? green
                  : it.accent != Accent::None ? Rgb{ AccentColor(it.accent, g_light).r, AccentColor(it.accent, g_light).g, AccentColor(it.accent, g_light).b }
                  : green;
+        chartColor = it.accent != Accent::None
+                   ? Rgb{ AccentColor(it.accent, g_light).r, AccentColor(it.accent, g_light).g, AccentColor(it.accent, g_light).b }
+                   : barColor;
         barY = y;
         y += Px(6) + Px(12);
         // status and extra lines
@@ -1631,16 +1634,16 @@ void ShowCard(HWND strip, int item) {
         auto dot = [&](double fx, double fy, int alpha) {  // anti-aliased point, for 2 px lines
             int x0 = (int)std::floor(fx), y0 = (int)std::floor(fy);
             double ax = fx - x0, ay = fy - y0;
-            cv.Blend(x0, y0, barColor, (int)(alpha * (1 - ax) * (1 - ay)));
-            cv.Blend(x0 + 1, y0, barColor, (int)(alpha * ax * (1 - ay)));
-            cv.Blend(x0, y0 + 1, barColor, (int)(alpha * (1 - ax) * ay));
-            cv.Blend(x0 + 1, y0 + 1, barColor, (int)(alpha * ax * ay));
+            cv.Blend(x0, y0, chartColor, (int)(alpha * (1 - ax) * (1 - ay)));
+            cv.Blend(x0 + 1, y0, chartColor, (int)(alpha * ax * (1 - ay)));
+            cv.Blend(x0, y0 + 1, chartColor, (int)(alpha * (1 - ax) * ay));
+            cv.Blend(x0 + 1, y0 + 1, chartColor, (int)(alpha * ax * ay));
         };
         auto line = [&](double x1, double y1, double x2, double y2, int alpha, bool dashed, bool area) {
             if (area)
                 for (int xx = (int)std::ceil(x1); xx <= (int)std::floor(x2); xx++) {
                     double k = x2 > x1 ? (xx - x1) / (x2 - x1) : 0;
-                    for (int yy = (int)std::ceil(y1 + (y2 - y1) * k); yy < chartY + ch; yy++) cv.Blend(xx, yy, barColor, g_light ? 30 : 40);
+                    for (int yy = (int)std::ceil(y1 + (y2 - y1) * k); yy < chartY + ch; yy++) cv.Blend(xx, yy, chartColor, g_light ? 30 : 40);
                 }
             double len = std::max(1.0, std::hypot(x2 - x1, y2 - y1));
             for (double s = 0; s <= len; s += 0.25) {
@@ -1653,7 +1656,7 @@ void ShowCard(HWND strip, int item) {
         auto disc = [&](double fx, double fy, int r, int alpha) {
             for (int yy = -r; yy <= r; yy++)
                 for (int xx = -r; xx <= r; xx++)
-                    if (xx * xx + yy * yy <= r * r + 1) cv.Blend((int)std::lround(fx) + xx, (int)std::lround(fy) + yy, barColor, alpha);
+                    if (xx * xx + yy * yy <= r * r + 1) cv.Blend((int)std::lround(fx) + xx, (int)std::lround(fy) + yy, chartColor, alpha);
         };
         // the past: recorded readings joined when less than 12 hours apart (a mouse asleep overnight is not a gap), up to now
         std::vector<std::pair<double, double>> pts;
