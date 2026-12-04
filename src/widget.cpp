@@ -823,7 +823,7 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
         bool link = !mark && g_connectionIcons && it.wirelessLink;  // wireless mark otherwise (opt-in)
         size_t glyph = out.size();
         slots.push_back({ (int)glyph, (int)glyph + 1, mark || link ? (int)glyph + 2 : -1 });
-        Piece icon{ RenderMask(std::wstring(1, Glyph(it.kind, it.bluetooth)), icons, g_light), branded ? accent : fg, a, Px(5) };
+        Piece icon{ RenderMask(std::wstring(1, Glyph(it.kind, it.bluetooth)), icons, g_light), branded ? brandTint : fg, a, Px(5) };
         if (branded && !it.dim) {
             icon.haloR = Px(3);
             icon.halo = Halo(icon.m, icon.haloR);
@@ -835,7 +835,7 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
         Piece label{ RenderMask(t, text, g_light), tc, a, mark || link ? Px(2) : 0 };
         if (branded && it.percent >= 0) {
             label.barPct = it.percent;
-            label.barColor = it.low ? red : accent;
+            label.barColor = brandTint;
         }
         out.push_back(std::move(label));
         if (mark) out.push_back({ RenderMask(std::wstring(1, it.full ? kCheck : kBolt), bolt, g_light), it.full ? full : charge, a, 0 });
