@@ -1500,7 +1500,8 @@ void ShowMenu() {
     }
     if (!all.empty()) AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING | (g_recordHistory ? MF_CHECKED : 0), ID_RECORD_HISTORY, T(L"Record battery history"));
-    {
+    {   // every notification setting in one submenu
+        HMENU warn = CreatePopupMenu();
         HMENU sub = CreatePopupMenu();
         AppendMenuW(sub, MF_STRING, ID_LIMIT_OFF, T(L"Off"));
         AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
@@ -1510,12 +1511,15 @@ void ShowMenu() {
             if (g_chargeLimit == alerts::kChargeLimits[i]) checked = ID_LIMIT_FIRST + i;
         }
         CheckMenuRadioItem(sub, ID_LIMIT_OFF, ID_LIMIT_FIRST + alerts::kChargeLimitCount - 1, checked, MF_BYCOMMAND);
-        AppendMenuW(m, MF_POPUP, (UINT_PTR)sub, T(L"Notify when charged to (saves the battery)"));
+        AppendMenuW(warn, MF_POPUP, (UINT_PTR)sub, T(L"Notify when charged to (saves the battery)"));
+        AppendMenuW(warn, MF_STRING | (g_chargedAlert ? MF_CHECKED : 0), ID_CHARGED_ALERT, T(L"Notify when fully charged"));
+        AppendMenuW(warn, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(warn, MF_STRING | (g_tieredAlerts ? MF_CHECKED : 0), ID_TIERED_ALERTS, T(L"Warn again at 10% and 5%"));
+        AppendMenuW(warn, MF_STRING | (g_shortRuntimeAlert ? MF_CHECKED : 0) | (g_recordHistory ? 0 : MF_GRAYED), ID_SHORT_RUNTIME_ALERT,
+                    T(L"Warn when a battery won't last the day"));
+        AppendMenuW(m, MF_POPUP, (UINT_PTR)warn, T(L"Warn when..."));
+        icons.SetLast(m, 0xEA8F);  // Ringer
     }
-    AppendMenuW(m, MF_STRING | (g_chargedAlert ? MF_CHECKED : 0), ID_CHARGED_ALERT, T(L"Notify when fully charged"));
-    AppendMenuW(m, MF_STRING | (g_tieredAlerts ? MF_CHECKED : 0), ID_TIERED_ALERTS, T(L"Warn again at 10% and 5%"));
-    AppendMenuW(m, MF_STRING | (g_shortRuntimeAlert ? MF_CHECKED : 0) | (g_recordHistory ? 0 : MF_GRAYED), ID_SHORT_RUNTIME_ALERT,
-                T(L"Warn when a battery won't last the day"));
     {
         HMENU sub = CreatePopupMenu();
         AppendMenuW(sub, MF_STRING | (g_trackSince ? MF_CHECKED : 0), ID_TRACK_SINCE, T(L"Time since charge"));

@@ -81,7 +81,7 @@ show a temporary notification icon for up to one minute after an alert.
 Widget colours and the low-battery highlight still use the project's
 original global 15% threshold, independently of the notification setting.
 
-Two more warnings follow the first one during the same discharge: **10%** (when the threshold is above 10%) and **5%**. Turn them off with **Warn again at 10% and 5%** in the menu. **Notify when fully charged** says once per charge when a charging device is seen reaching full; a device that is already full when the app starts says nothing.
+Two more warnings follow the first one during the same discharge: **10%** (when the threshold is above 10%) and **5%**. Turn them off with **Warn again at 10% and 5%** under **Warn when...** in the menu, which holds every notification setting. **Notify when fully charged** says once per charge when a charging device is seen reaching full; a device that is already full when the app starts says nothing.
 
 ## Battery history & insights
 

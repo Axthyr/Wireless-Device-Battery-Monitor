@@ -283,6 +283,7 @@ Fully charged =
 View in dashboard... =
 Notify when fully charged =
 Warn again at 10% and 5% =
+Warn when... = 
 Device dashboard... =
 No devices connected or previously detected. =
 Disconnected =
