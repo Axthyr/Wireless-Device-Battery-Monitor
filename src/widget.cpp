@@ -806,18 +806,24 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
     for (size_t i = 0; i < g_items.size(); i++) {
         const auto& it = g_items[i];
         int a = it.dim ? 120 : 255;
+        bool branded = it.accent != Accent::None;
+        BrandColor bc = AccentColor(it.accent, g_light);
+        Rgb accent{ bc.r, bc.g, bc.b };
+        // Where the brand color is used, charging (blue) and low battery (red) still win.
+        Rgb brandTint = it.charging && !it.full ? charge : it.low ? red : accent;
         if (ring) {
-            // The arc is the charge: red when low, blue while charging; the faint full circle is the track.
+            // The arc is the charge: red when low, blue while charging, else the brand color (if any); the
+            // faint full circle is the track. The device glyph takes the brand color too, with the same overrides.
             int d = Px(28);
             d += d & 1;  // even, so the ring and the icon share an exact centre
             Mask track, arc;
             RingMasks(d, std::max(2.0, d / 13.0), it.percent >= 0 ? it.percent / 100.0 : 0.0, track, arc);
             int base = (int)out.size();
             out.push_back({ std::move(track), fg, a * (g_light ? 45 : 60) / 255, i + 1 < g_items.size() ? Px(8) : 0 });
-            Piece arcPiece{ std::move(arc), it.charging ? charge : it.low ? red : fg, a, 0 };
+            Piece arcPiece{ std::move(arc), it.charging ? charge : it.low ? red : branded ? accent : fg, a, 0 };
             arcPiece.anchor = base;
             out.push_back(std::move(arcPiece));
-            Piece glyph{ RenderMask(std::wstring(1, Glyph(it.kind, it.bluetooth)), ringIcons, g_light), fg, a, 0 };
+            Piece glyph{ RenderMask(std::wstring(1, Glyph(it.kind, it.bluetooth)), ringIcons, g_light), branded ? brandTint : fg, a, 0 };
             glyph.anchor = base;
             glyph.bx = (d - glyph.m.w) / 2;
             glyph.by = (d - glyph.m.h) / 2;
@@ -830,9 +836,6 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
         bool link = !mark && g_connectionIcons && it.wirelessLink;  // wireless mark otherwise (opt-in)
         size_t glyph = out.size();
         slots.push_back({ (int)glyph, (int)glyph + 1, mark || link ? (int)glyph + 2 : -1 });
-        bool branded = it.accent != Accent::None;
-        BrandColor bc = AccentColor(it.accent, g_light);
-        Rgb accent{ bc.r, bc.g, bc.b };
         Piece icon{ RenderMask(std::wstring(1, Glyph(it.kind, it.bluetooth)), icons, g_light), branded ? accent : fg, a, Px(5) };
         if (branded && !it.dim) {
             icon.haloR = Px(3);
