@@ -28,7 +28,7 @@ Battery levels of your wireless mouse, headset, keyboard and controller, right o
 ## Display
 
 **On the taskbar (default):** `🎧 30%  🖱 93%` next to the notification area, drawn with the Windows icon font.
-- **Low battery:** a red number means 15% or less.
+- **Low battery:** a red number means 20% or less.
 - **Charging:** a blue ⚡ appears next to the number. Once the device is fully charged and still on power, it turns into a green ✓.
 - **Asleep:** dimmed text means the device is asleep and the last known value is shown. Turn off *Dim sleeping devices* in the menu to keep that value at full brightness.
 - **Disconnected (optional):** turn on *Show disconnected devices* to display a dimmed `×` for devices whose driver explicitly reports an offline wireless link. This does not infer disconnection from a missed battery poll; the default remains to hide offline devices.
@@ -82,7 +82,7 @@ Both taskbar-widget and tray-icon modes support notifications. Since Windows
 needs a notification-area icon to display a legacy balloon, widget mode may
 show a temporary notification icon for up to one minute after an alert.
 Widget colours and the low-battery highlight still use the project's
-original global 15% threshold, independently of the notification setting.
+fixed 20% threshold, independently of the notification setting.
 
 Two more warnings follow the first one during the same discharge: **10%** (when the threshold is above 10%) and **5%**. Turn them off with **Warn again at 10% and 5%** in the menu. **Notify when fully charged** says once per charge when a charging device is seen reaching full; a device that is already full when the app starts says nothing.
 
