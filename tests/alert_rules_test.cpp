@@ -17,6 +17,11 @@ int main() {
     assert(EffectiveThreshold(prefs, mouse) == 20);
     assert(EffectiveThreshold(prefs, headset) == kDisabled);
     assert(EffectiveThreshold(prefs, L"other:key") == 15);
+    // The global default only applies without an override.
+    assert(EffectiveThreshold(prefs, L"other:key", 25) == 25);
+    assert(EffectiveThreshold(prefs, L"other:key", kDisabled) == kDisabled);
+    assert(EffectiveThreshold(prefs, mouse, 25) == 20);
+    assert(EffectiveThreshold(prefs, headset, 25) == kDisabled);
     assert(ValidOverride(kDisabled));
     for (int n : kThresholds) assert(ValidOverride(n));
     assert(!ValidOverride(0) && !ValidOverride(51) && !ValidOverride(kUseDefault));
