@@ -22,7 +22,6 @@ Off =
 You can unplug it = 
 {name} is charged to {percent}%. Stopping around here helps the battery last longer. = 
 Battery alerts =
-Use default (15%) =
 Use default ({percent}%) =
 Use default (off) =
 Disable notifications =

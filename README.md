@@ -63,10 +63,13 @@ Hover for details. Click for the menu: every device (click one to hide or show i
 ## Smart Battery Alerts (experimental)
 
 You can set a **per-device low-battery notification threshold** from each device's
-submenu: **Battery alerts** → *Use default (15%)*, *Disable notifications*,
-or one of 5%, 10%, 15%, 20%, 25%, 30%, 35%, 40%. The existing 15% default stays
-unchanged unless you choose an override. Settings are stored by device key in
+submenu: **Battery alerts** → *Use default*, *Disable notifications*,
+or one of 5%, 10%, 15%, 20%, 25%, 30%, 35%, 40%. Settings are stored by device key in
 the current user's Windows registry (`Software\WirelessBattery`, `AlertThresholds`).
+
+The default is 15%. **Default battery alert** in the main menu changes it (Off or
+5–40%) for every device on *Use default*; *Use this level for all devices* removes
+the per-device levels. It is stored as `DefaultAlertThreshold`.
 
 An alert is triggered only from a real, fresh 0–100% battery reading when the
 device is connected, awake and not charging. An alert is issued once, and will
@@ -86,11 +89,11 @@ Two more warnings follow the first one during the same discharge: **10%** (when 
 ## Battery history & insights
 
 Right-click a device in the taskbar widget or tray menu and choose **Battery history...**.
-The native, DPI-aware viewer (it follows the Windows light/dark theme) shows recorded battery levels with connected sample lines over the last **24 hours**, **7 days**, or **30 days**, along with the latest reading, lowest/highest level, change in percentage points, and sample count. You can clear the selected device's history from the viewer.
+The native, DPI-aware viewer (it follows the Windows light/dark theme) shows recorded battery levels with connected sample lines over the last **24 hours**, **7 days**, or **30 days**, along with the latest reading, lowest/highest level, change in percentage points, and sample count. You can clear the selected device's history from the viewer, or every device's with **Clear all battery history...** in the main menu.
 
 History is recorded **locally only** for connected, awake devices reporting a numeric percentage. Readings are sampled at most once every 30 minutes per device (except charging-state transitions, with a 60-second minimum). Data is kept for up to 30 days and the local file is kept under about 2 MB. The app never probes hardware beyond its existing polling, sends no history data over the network, and makes a conservative, approximate time-to-empty estimate from recent discharge observations only. At least four points, two hours, a three-percentage-point decline, a fresh reading and a stable discharge segment are required. Charging, old readings or insufficient data suppress the estimate; device-reported runtime is not available. The estimate is not a guarantee. Missing chart data is shown as gaps, not interpolated.
 
-Turn off **Record battery history** in the menu to stop saving readings; what was already saved stays until you clear it in the viewer. The file is stored in `%LOCALAPPDATA%\WirelessBattery\battery_history.tsv`. Its device identities are encoded (not encrypted); the file is local to your Windows account. In `--demo`, the chart uses synthetic data that is never saved. **Note:** history starts collecting only after this feature is installed and the app has been running for a while.
+Turn off **Record battery history** in the menu to stop saving readings; what was already saved stays until you clear it. The file is stored in `%LOCALAPPDATA%\WirelessBattery\battery_history.tsv`. Its device identities are encoded (not encrypted); the file is local to your Windows account. In `--demo`, the chart uses synthetic data that is never saved. **Note:** history starts collecting only after this feature is installed and the app has been running for a while.
 
 **Device dashboard...** (main menu, or **View in dashboard...** in a device's submenu) opens a window with all devices: an overview with each device's level and drain rate, a details tab (drain rate, full-charge runtime, battery health where the hardware reports its design capacity, each earbud and the case on their own, a 7-day trend and recent charging sessions), a side-by-side comparison of drain rates, and the charging-session history. Charging sessions are recorded locally while **Record battery history** is on.
 
