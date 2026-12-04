@@ -837,7 +837,7 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
             label.m = Mask{};
             label.m.w = out[glyph].m.w;
         }
-        if (it.percent >= 0) {
+        if (it.percent >= 0 && g_style != widget::Style::CompactPercent) {  // compact with the number: no bar
             label.barPct = it.percent;
             // Blue while charging, red when low; otherwise the brand color, or the percentage's own color.
             label.barColor = it.charging && !it.full ? charge : it.low ? red : branded ? accent : tc;

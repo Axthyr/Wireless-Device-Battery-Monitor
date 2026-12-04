@@ -51,7 +51,7 @@ void SetBackground(bool on);
 void SetShowPercentSign(bool on);
 // How each device is drawn (kept across Create/Destroy):
 //  * Icon: icon + percentage in one row
-//  * CompactPercent: icon above the percentage and its level bar, narrower; only where the taskbar is tall
+//  * CompactPercent: icon above the percentage (no level bar), narrower; only where the taskbar is tall
 //    enough, else Icon
 //  * CompactBar: the same with the level bar only, no number (a level that is not a number still shows as text)
 //  * Ring: the device icon inside a ring that fills with the charge; one-row taskbars only, else Icon
