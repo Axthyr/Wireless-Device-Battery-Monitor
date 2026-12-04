@@ -695,10 +695,11 @@ Accent AccentFor(const DeviceStatus& s) { return g_brandColors ? BrandOf(s) : Ac
 HICON IconFor(int pct, bool charging, bool dim, Accent accent, wchar_t glyph = 0) {
     Rgb fg = Foreground();
     BrandColor bc = AccentColor(accent, g_lightTaskbar);
+    // With brand colors the bar is the brand's above the low-battery level (no orange band), as on the taskbar.
     Rgb bar = charging        ? Rgb{ 0, 170, 255 }
             : pct <= LOW_BATTERY ? Rgb{ 232, 32, 48 }
-            : pct <= 30       ? Rgb{ 255, 150, 0 }
             : accent != Accent::None ? Rgb{ bc.r, bc.g, bc.b }
+            : pct <= 30       ? Rgb{ 255, 150, 0 }
                               : Rgb{ 30, 190, 90 };
     Rgb text = (!charging && pct >= 0 && pct <= LOW_BATTERY) ? Rgb{ 240, 50, 60 } : fg;
     if (glyph) return RenderIcon(std::wstring(1, glyph), pct, fg, bar, dim, true);
