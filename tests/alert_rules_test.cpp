@@ -10,17 +10,17 @@ int main() {
     std::map<std::wstring, int> prefs;
     const std::wstring mouse = L"mouse:key";
     const std::wstring headset = L"headset:key";
-    assert(EffectiveThreshold(prefs, mouse) == 15);
-    assert(OverrideFor(prefs, mouse) == kUseDefault);
-    prefs[mouse] = 20;
-    prefs[headset] = kDisabled;
     assert(EffectiveThreshold(prefs, mouse) == 20);
+    assert(OverrideFor(prefs, mouse) == kUseDefault);
+    prefs[mouse] = 30;
+    prefs[headset] = kDisabled;
+    assert(EffectiveThreshold(prefs, mouse) == 30);
     assert(EffectiveThreshold(prefs, headset) == kDisabled);
-    assert(EffectiveThreshold(prefs, L"other:key") == 15);
+    assert(EffectiveThreshold(prefs, L"other:key") == 20);
     // The global default only applies without an override.
     assert(EffectiveThreshold(prefs, L"other:key", 25) == 25);
     assert(EffectiveThreshold(prefs, L"other:key", kDisabled) == kDisabled);
-    assert(EffectiveThreshold(prefs, mouse, 25) == 20);
+    assert(EffectiveThreshold(prefs, mouse, 25) == 30);
     assert(EffectiveThreshold(prefs, headset, 25) == kDisabled);
     assert(ValidOverride(kDisabled));
     for (int n : kThresholds) assert(ValidOverride(n));

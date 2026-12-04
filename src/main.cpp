@@ -425,7 +425,7 @@ void SaveBoolSetting(const wchar_t* name, bool on) {
 }
 
 // A REG_MULTI_SZ with one "device-key<TAB>threshold" entry per override.
-// Threshold -1 disables alerts; a missing key uses the default 15%.
+// Threshold -1 disables alerts; a missing key uses the default 20%.
 std::map<std::wstring, int> g_alertOverrides;
 
 void LoadAlertThresholds() {
@@ -1333,7 +1333,7 @@ void SetChargeLimit(int limit) {
     for (auto& [k, e] : g_entries) e.limitWarned = false;
 }
 
-// DefaultAlertThreshold: -1 = off; missing or invalid = 15%.
+// DefaultAlertThreshold: -1 = off; missing or invalid = 20%.
 int LoadDefaultThreshold() {
     DWORD v = 0, sz = sizeof(v);
     if (RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, L"DefaultAlertThreshold", RRF_RT_REG_DWORD, nullptr, &v, &sz) != ERROR_SUCCESS)

@@ -44,7 +44,7 @@ Battery levels of your wireless mouse, headset, keyboard and controller, right o
   comes from the driver that found the device, then the vendor ID, then the name; colors and rules are in
   `src/brands.cpp`. Turn it off with *Brand colors* in the menu.
 
-**Tray icons:** one icon per device with the number drawn in it, plus a "Low battery" notification at 15%. The app switches to this automatically when the taskbar is vertical or can't be found.
+**Tray icons:** one icon per device with the number drawn in it, plus a "Low battery" notification at 20%. The app switches to this automatically when the taskbar is vertical or can't be found.
 
 **MyDockFinder (experimental):** while MyDockFinder is running, *Display settings* offers *Show on MyDockFinder*. The strip then sits left of MyFinder's system indicators on its bar and picks light or dark glyphs to match. It finds the indicators by having MyFinder draw its own bar in memory (no screen capture), so unusual themes or future MyDockFinder versions may throw the alignment off.
 
@@ -67,7 +67,7 @@ submenu: **Battery alerts** → *Use default*, *Disable notifications*,
 or one of 5%, 10%, 15%, 20%, 25%, 30%, 35%, 40%. Settings are stored by device key in
 the current user's Windows registry (`Software\WirelessBattery`, `AlertThresholds`).
 
-The default is 15%. **Default battery alert** in the main menu changes it (Off or
+The default is 20%. **Default battery alert** in the main menu changes it (Off or
 5–40%) for every device on *Use default*; *Use this level for all devices* removes
 the per-device levels. It is stored as `DefaultAlertThreshold`.
 
