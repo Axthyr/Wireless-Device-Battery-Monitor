@@ -1563,6 +1563,10 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
                 T(L"Mark devices on a 2.4 GHz receiver"));
     AppendMenuW(display, MF_STRING | (g_hoverChart ? MF_CHECKED : 0) | (g_wantWidget && g_recordHistory ? 0 : MF_GRAYED),
                 ID_HOVER_CHART, T(L"Show the last 24 hours in the card"));
+    AppendMenuW(display, MF_STRING | (g_runtimeWidget ? MF_CHECKED : 0) | (g_wantWidget ? 0 : MF_GRAYED), ID_RUNTIME_WIDGET,
+                T(L"Show estimated time instead of % (when available)"));
+    // Everything about where the strip sits, in one submenu: along the taskbar, its spot on a left / right
+    // taskbar, and which monitors' taskbars show it.
     {
         HMENU sub = CreatePopupMenu();
         UINT f = MF_STRING | (g_wantWidget ? 0 : MF_GRAYED);
@@ -1583,54 +1587,52 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
         AppendMenuW(sub, f, ID_POSITION_FIRST + count, custom.c_str());
         CheckMenuRadioItem(sub, ID_POSITION_FIRST, ID_POSITION_FIRST + count, checked, MF_BYCOMMAND);
         AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(sub, f | (g_farLeft ? MF_CHECKED : 0), ID_FAR_LEFT, T(L"At the left end of the taskbar"));
+        AppendMenuW(sub, f | (g_beforeApps ? MF_CHECKED : 0), ID_BEFORE_APPS, T(L"Just before the taskbar apps"));
         AppendMenuW(sub, f | (g_makeRoom ? MF_CHECKED : 0), ID_MAKE_ROOM, T(L"Make room for other taskbar widgets"));
+        // Left / right taskbar: choose where the column sits.
+        bool vertical = widget::Vertical();
+        auto& monitors = ctx.monitors;
+        monitors = widget::OtherMonitors();
+        if (monitors.size() > 31) monitors.resize(31);
+        if (vertical || !monitors.empty()) AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
+        if (vertical) {
+            HMENU place = CreatePopupMenu();
+            AppendMenuW(place, MF_STRING, ID_PLACE_AUTO, T(L"Automatic (keeps clear of app icons)"));
+            AppendMenuW(place, MF_STRING, ID_PLACE_TOP, T(L"Top of the taskbar"));
+            AppendMenuW(place, MF_STRING, ID_PLACE_TRAY, T(L"Above the notification area"));
+            AppendMenuW(place, MF_STRING, ID_PLACE_BOTTOM,
+                        T(L"Bottom of the taskbar (moves the taskbar icons up, Windows 11)"));
+            CheckMenuRadioItem(place, ID_PLACE_AUTO, ID_PLACE_BOTTOM,
+                               g_verticalPlace == widget::VerticalPlace::Top ? ID_PLACE_TOP
+                               : g_verticalPlace == widget::VerticalPlace::AboveTray ? ID_PLACE_TRAY
+                               : g_verticalPlace == widget::VerticalPlace::Bottom ? ID_PLACE_BOTTOM : ID_PLACE_AUTO,
+                               MF_BYCOMMAND);
+            AppendMenuW(sub, MF_POPUP, (UINT_PTR)place, T(L"Position on a vertical taskbar"));
+        }
+        // With more than one monitor: choose which taskbars show the widget (all, main only, or one monitor).
+        if (!monitors.empty()) {
+            HMENU on = CreatePopupMenu();
+            AppendMenuW(on, f, ID_MONITOR_ALL, T(L"All monitors"));
+            AppendMenuW(on, f, ID_MONITOR_MAIN, T(L"Main monitor only"));
+            UINT chosenId = g_widgetMonitor == L"main" ? ID_MONITOR_MAIN : ID_MONITOR_ALL;
+            bool found = g_widgetMonitor == L"all" || g_widgetMonitor == L"main";
+            std::vector<std::wstring> ids;
+            for (const auto& mo : monitors) ids.push_back(mo.id);
+            int chosen = found ? -1 : widget::FindMonitor(ids, g_widgetMonitor);
+            for (UINT i = 0; i < monitors.size(); i++) {
+                AppendMenuW(on, f, ID_MONITOR_FIRST + i, TF(L"{monitor} only", { { L"monitor", monitors[i].label } }).c_str());
+                if ((int)i == chosen) { chosenId = ID_MONITOR_FIRST + i; found = true; }
+            }
+            if (!found) {  // the chosen monitor is unplugged: the main taskbar shows the widget meanwhile
+                AppendMenuW(on, MF_STRING | MF_GRAYED, ID_MONITOR_FIRST + 31, T(L"Chosen monitor (not connected, shown on main)"));
+                chosenId = ID_MONITOR_FIRST + 31;
+            }
+            CheckMenuRadioItem(on, ID_MONITOR_ALL, ID_MONITOR_FIRST + 31, chosenId, MF_BYCOMMAND);
+            AppendMenuW(sub, MF_POPUP | (g_wantWidget ? 0 : MF_GRAYED), (UINT_PTR)on, T(L"Show the widget on"));
+            icons.SetLast(sub, 0xE7F4);  // TVMonitor
+        }
         AppendMenuW(display, MF_POPUP | (g_wantWidget ? 0 : MF_GRAYED), (UINT_PTR)sub, T(L"Position on the taskbar"));
-    }
-    // Left / right taskbar: choose where the column sits.
-    if (widget::Vertical()) {
-        HMENU sub = CreatePopupMenu();
-        AppendMenuW(sub, MF_STRING, ID_PLACE_AUTO, T(L"Automatic (keeps clear of app icons)"));
-        AppendMenuW(sub, MF_STRING, ID_PLACE_TOP, T(L"Top of the taskbar"));
-        AppendMenuW(sub, MF_STRING, ID_PLACE_TRAY, T(L"Above the notification area"));
-        AppendMenuW(sub, MF_STRING, ID_PLACE_BOTTOM,
-                    T(L"Bottom of the taskbar (moves the taskbar icons up, Windows 11)"));
-        CheckMenuRadioItem(sub, ID_PLACE_AUTO, ID_PLACE_BOTTOM,
-                           g_verticalPlace == widget::VerticalPlace::Top ? ID_PLACE_TOP
-                           : g_verticalPlace == widget::VerticalPlace::AboveTray ? ID_PLACE_TRAY
-                           : g_verticalPlace == widget::VerticalPlace::Bottom ? ID_PLACE_BOTTOM : ID_PLACE_AUTO,
-                           MF_BYCOMMAND);
-        AppendMenuW(display, MF_POPUP, (UINT_PTR)sub, T(L"Position on a vertical taskbar"));
-    }
-    AppendMenuW(display, MF_STRING | (g_farLeft ? MF_CHECKED : 0) | (g_wantWidget ? 0 : MF_GRAYED), ID_FAR_LEFT, T(L"At the left end of the taskbar"));
-    AppendMenuW(display, MF_STRING | (g_beforeApps ? MF_CHECKED : 0) | (g_wantWidget ? 0 : MF_GRAYED), ID_BEFORE_APPS,
-                T(L"Just before the taskbar apps"));
-    AppendMenuW(display, MF_STRING | (g_runtimeWidget ? MF_CHECKED : 0) | (g_wantWidget ? 0 : MF_GRAYED), ID_RUNTIME_WIDGET,
-                T(L"Show estimated time instead of % (when available)"));
-    // With more than one monitor: choose which taskbars show the widget (all, main only, or one monitor).
-    auto& monitors = ctx.monitors;
-    monitors = widget::OtherMonitors();
-    if (monitors.size() > 31) monitors.resize(31);
-    if (!monitors.empty()) {
-        HMENU sub = CreatePopupMenu();
-        UINT f = MF_STRING | (g_wantWidget ? 0 : MF_GRAYED);
-        AppendMenuW(sub, f, ID_MONITOR_ALL, T(L"All monitors"));
-        AppendMenuW(sub, f, ID_MONITOR_MAIN, T(L"Main monitor only"));
-        UINT checked = g_widgetMonitor == L"main" ? ID_MONITOR_MAIN : ID_MONITOR_ALL;
-        bool found = g_widgetMonitor == L"all" || g_widgetMonitor == L"main";
-        std::vector<std::wstring> ids;
-        for (const auto& mo : monitors) ids.push_back(mo.id);
-        int chosen = found ? -1 : widget::FindMonitor(ids, g_widgetMonitor);
-        for (UINT i = 0; i < monitors.size(); i++) {
-            AppendMenuW(sub, f, ID_MONITOR_FIRST + i, TF(L"{monitor} only", { { L"monitor", monitors[i].label } }).c_str());
-            if ((int)i == chosen) { checked = ID_MONITOR_FIRST + i; found = true; }
-        }
-        if (!found) {  // the chosen monitor is unplugged: the main taskbar shows the widget meanwhile
-            AppendMenuW(sub, MF_STRING | MF_GRAYED, ID_MONITOR_FIRST + 31, T(L"Chosen monitor (not connected, shown on main)"));
-            checked = ID_MONITOR_FIRST + 31;
-        }
-        CheckMenuRadioItem(sub, ID_MONITOR_ALL, ID_MONITOR_FIRST + 31, checked, MF_BYCOMMAND);
-        AppendMenuW(display, MF_POPUP | (g_wantWidget ? 0 : MF_GRAYED), (UINT_PTR)sub, T(L"Show the widget on"));
-        icons.SetLast(display, 0xE7F4);  // TVMonitor
     }
     AppendMenuW(display, MF_STRING | (g_brandColors ? MF_CHECKED : 0), ID_BRAND_COLORS, T(L"Brand colors (Razer green, Logitech blue, ...)"));
     AppendMenuW(display, MF_SEPARATOR, 0, nullptr);
