@@ -69,7 +69,7 @@ enum MenuId : UINT {
     ID_REFRESH = 100, ID_AUTOSTART, ID_HIDE_LAST_KNOWN, ID_WIDGET_BACKGROUND, ID_EXIT, ID_MODE_WIDGET, ID_MODE_TRAY, ID_SUPPORT, ID_REPORT,
     ID_BRAND_COLORS, ID_STACKED, ID_SHOW_DISCONNECTED, ID_RECORD_HISTORY, ID_DIM_SLEEPING,
     ID_TRAY_WHEN_EMPTY, ID_MAKE_ROOM, ID_FAR_LEFT, ID_PERCENT_SIGN, ID_RING_STYLE, ID_BEFORE_APPS, ID_CONNECTION_ICONS, ID_KEEP_MOUSE_LAST_KNOWN, ID_SHORT_RUNTIME_ALERT, ID_HOVER_CARD, ID_HOVER_CHART, ID_TRAY_DEVICE_ICONS, ID_ANIMATE_CHARGING, ID_TRACK_SINCE, ID_TRACK_AWAKE, ID_TRACK_EMPTY, ID_RUNTIME_WIDGET, ID_MODE_MYFINDER, ID_CHARGED_ALERT, ID_TIERED_ALERTS, ID_DASHBOARD,
-    ID_RESET_ALERT_OVERRIDES,  // under "Check battery every"
+    ID_CLEAR_ALL_HISTORY, ID_RESET_ALERT_OVERRIDES,  // under "Check battery every"
     ID_PLACE_AUTO, ID_PLACE_TOP, ID_PLACE_TRAY, ID_PLACE_BOTTOM,  // "Position on a vertical taskbar"
     ID_POSITION_FIRST = 700,  // "Position on the taskbar": ID_POSITION_FIRST + 0..5, then the custom value
     ID_POLL_FIRST = 500,  // "Check battery every": ID_POLL_FIRST + 0..7
@@ -1369,6 +1369,22 @@ void ResetAlertOverrides() {
     SetEvent(g_refreshEvt);
 }
 
+void ClearAllHistory() {
+    if (MessageBoxW(g_hwnd, T(L"Clear the battery history of every device? This cannot be undone."), T(L"Battery history"),
+                    MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
+        return;
+    if (!battery_history::ClearAll()) {
+        MessageBoxW(g_hwnd, T(L"Could not save history changes."), T(L"Battery history"), MB_OK | MB_ICONWARNING);
+        return;
+    }
+    if (dashboard::IsOpen()) {
+        std::vector<DeviceStatus> live;
+        for (auto& [k, e] : g_entries) live.push_back(e.st);
+        dashboard::UpdateDevices(live, battery_history::GetStore());
+    }
+    UpdateWidget();  // time-to-empty and the card's chart
+}
+
 int LoadChargeLimit() {
     DWORD v = 0, sz = sizeof(v);
     RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, L"ChargeLimitAlert", RRF_RT_REG_DWORD, nullptr, &v, &sz);
@@ -1722,6 +1738,9 @@ void ShowMenu() {
         AppendMenuW(m, MF_POPUP, (UINT_PTR)sub, T(L"Default battery alert"));
         icons.SetLast(m, 0xEA8F);  // Ringer
     }
+    AppendMenuW(m, MF_STRING | (battery_history::GetStore().samples.empty() ? MF_GRAYED : 0), ID_CLEAR_ALL_HISTORY,
+                T(L"Clear all battery history..."));
+    icons.SetLast(m, 0xE74D);  // Delete
     AppendMenuW(m, MF_STRING, ID_DASHBOARD, T(L"Device dashboard..."));
     AppendMenuW(m, MF_STRING, ID_REFRESH, T(L"Refresh now"));
     AppendMenuW(m, MF_STRING | (AutostartEnabled() ? MF_CHECKED : 0), ID_AUTOSTART, T(L"Start with Windows"));
@@ -1771,6 +1790,7 @@ void ShowMenu() {
         case ID_LIMIT_OFF: SetChargeLimit(0); break;
         case ID_DEFAULT_ALERT_OFF: SetDefaultThreshold(alerts::kDisabled); break;
         case ID_RESET_ALERT_OVERRIDES: ResetAlertOverrides(); break;
+        case ID_CLEAR_ALL_HISTORY: ClearAllHistory(); break;
         case ID_DASHBOARD:
             dashboard::Show(g_hwnd);
             {
