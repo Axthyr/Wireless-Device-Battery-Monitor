@@ -742,20 +742,22 @@ struct Piece {
     int item = -1;    // index in g_items of the device this piece belongs to (finds the device under the mouse)
 };
 
-// Coverage masks for a ring of diameter d (PR #110): the full circle (track) and the arc that starts at
-// 12 o'clock and runs clockwise over `fraction` of it. 3x3 supersampled for smooth edges.
-void RingMasks(int d, double stroke, double fraction, Mask& track, Mask& arc) {
+// Coverage masks for a ring of diameter d (PR #110) in a w x h mask, centred in it: the full circle (track)
+// and the arc that starts at 12 o'clock and runs clockwise over `fraction` of it. 3x3 supersampled for smooth
+// edges. A mask one pixel larger than d puts the centre on a half pixel, to match an icon of odd size.
+void RingMasks(int w, int h, int d, double stroke, double fraction, Mask& track, Mask& arc) {
     const double kTwoPi = 6.283185307179586;
-    track.w = track.h = arc.w = arc.h = d;
-    track.a.assign((size_t)d * d, 0);
-    arc.a.assign((size_t)d * d, 0);
-    double R = d / 2.0, inner = R - stroke;
-    for (int y = 0; y < d; y++)
-        for (int x = 0; x < d; x++) {
+    track.w = arc.w = w;
+    track.h = arc.h = h;
+    track.a.assign((size_t)w * h, 0);
+    arc.a.assign((size_t)w * h, 0);
+    double R = d / 2.0, inner = R - stroke, cx = w / 2.0, cy = h / 2.0;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
             int t = 0, a = 0;
             for (int sy = 0; sy < 3; sy++)
                 for (int sx = 0; sx < 3; sx++) {
-                    double px = x + (sx + 0.5) / 3 - R, py = y + (sy + 0.5) / 3 - R;
+                    double px = x + (sx + 0.5) / 3 - cx, py = y + (sy + 0.5) / 3 - cy;
                     double r = std::sqrt(px * px + py * py);
                     if (r > R || r < inner) continue;
                     t++;
@@ -763,8 +765,8 @@ void RingMasks(int d, double stroke, double fraction, Mask& track, Mask& arc) {
                     if (ang < 0) ang += kTwoPi;
                     if (ang <= fraction * kTwoPi) a++;
                 }
-            track.a[(size_t)y * d + x] = (BYTE)(t * 255 / 9);
-            arc.a[(size_t)y * d + x] = (BYTE)(a * 255 / 9);
+            track.a[(size_t)y * w + x] = (BYTE)(t * 255 / 9);
+            arc.a[(size_t)y * w + x] = (BYTE)(a * 255 / 9);
         }
 }
 
@@ -801,18 +803,21 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
             // The arc is the charge: red when low, blue while charging, else the brand color (if any); the
             // faint full circle is the track. The device glyph keeps the brand color, so the brand still shows.
             int d = Px(28);
-            d += d & 1;  // even, so the ring and the icon share an exact centre
+            d += d & 1;
+            Piece glyph{ RenderMask(std::wstring(1, Glyph(it.kind, it.bluetooth)), ringIcons, g_light), branded ? accent : fg, a, 0 };
+            // The icon is placed in whole pixels: where its size and the ring's differ by an odd number, the
+            // ring's mask grows by one so its centre moves half a pixel and the icon sits exactly in the middle.
+            int rw = d + ((d - glyph.m.w) & 1), rh = d + ((d - glyph.m.h) & 1);
             Mask track, arc;
-            RingMasks(d, std::max(2.0, d / 13.0), it.percent >= 0 ? it.percent / 100.0 : 0.0, track, arc);
+            RingMasks(rw, rh, d, std::max(2.0, d / 13.0), it.percent >= 0 ? it.percent / 100.0 : 0.0, track, arc);
             int base = (int)out.size();
             out.push_back({ std::move(track), fg, a * (g_light ? 45 : 60) / 255, i + 1 < g_items.size() ? Px(8) : 0 });
             Piece arcPiece{ std::move(arc), it.charging ? charge : it.low ? red : branded ? accent : fg, a, 0 };
             arcPiece.anchor = base;
             out.push_back(std::move(arcPiece));
-            Piece glyph{ RenderMask(std::wstring(1, Glyph(it.kind, it.bluetooth)), ringIcons, g_light), branded ? accent : fg, a, 0 };
             glyph.anchor = base;
-            glyph.bx = (d - glyph.m.w) / 2;
-            glyph.by = (d - glyph.m.h) / 2;
+            glyph.bx = (rw - glyph.m.w) / 2;
+            glyph.by = (rh - glyph.m.h) / 2;
             out.push_back(std::move(glyph));
             for (size_t k = (size_t)base; k < out.size(); k++) out[k].item = (int)i;  // the hover card finds it
             continue;
