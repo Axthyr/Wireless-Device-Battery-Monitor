@@ -70,7 +70,7 @@ enum MenuId : UINT {
     ID_BRAND_COLORS, ID_SHOW_DISCONNECTED, ID_RECORD_HISTORY, ID_DIM_SLEEPING,
     ID_TRAY_WHEN_EMPTY, ID_MAKE_ROOM, ID_FAR_LEFT, ID_PERCENT_SIGN, ID_BEFORE_APPS, ID_CONNECTION_ICONS, ID_KEEP_MOUSE_LAST_KNOWN, ID_SHORT_RUNTIME_ALERT, ID_HOVER_CHART, ID_ANIMATE_CHARGING, ID_TRACK_SINCE, ID_TRACK_AWAKE, ID_TRACK_EMPTY, ID_RUNTIME_WIDGET, ID_MODE_MYFINDER, ID_CHARGED_ALERT, ID_TIERED_ALERTS, ID_DASHBOARD,
     ID_PLACE_AUTO, ID_PLACE_TOP, ID_PLACE_TRAY, ID_PLACE_BOTTOM,  // "Position on a vertical taskbar"
-    ID_STYLE_ICON, ID_STYLE_COMPACT, ID_STYLE_RING, ID_STYLE_TRAY_ICON, ID_STYLE_TRAY_PERCENT,  // "Battery style"
+    ID_STYLE_ICON, ID_STYLE_COMPACT_PERCENT, ID_STYLE_COMPACT_BAR, ID_STYLE_RING, ID_STYLE_TRAY_ICON, ID_STYLE_TRAY_PERCENT,  // "Battery style"
     ID_POSITION_FIRST = 700,  // "Position on the taskbar": ID_POSITION_FIRST + 0..5, then the custom value
     ID_POLL_FIRST = 500,  // "Check battery every": ID_POLL_FIRST + 0..7
     ID_LIMIT_OFF = 600, ID_LIMIT_FIRST,  // "Notify when charged to": off, then alerts::kChargeLimits
@@ -510,9 +510,10 @@ void SetWidgetMonitor(const std::wstring& v) {
 widget::Style LoadWidgetStyle() {
     DWORD v = 0, sz = sizeof(v);
     if (RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, L"WidgetStyle", RRF_RT_REG_DWORD, nullptr, &v, &sz) == ERROR_SUCCESS)
-        return v == (DWORD)widget::Style::Compact ? widget::Style::Compact
-             : v == (DWORD)widget::Style::Ring    ? widget::Style::Ring : widget::Style::Icon;
-    if (LoadBoolSetting(L"StackedLayout", false)) return widget::Style::Compact;
+        return v == (DWORD)widget::Style::CompactPercent ? widget::Style::CompactPercent
+             : v == (DWORD)widget::Style::CompactBar     ? widget::Style::CompactBar
+             : v == (DWORD)widget::Style::Ring           ? widget::Style::Ring : widget::Style::Icon;
+    if (LoadBoolSetting(L"StackedLayout", false)) return widget::Style::CompactPercent;
     return LoadBoolSetting(L"RingStyle", false) ? widget::Style::Ring : widget::Style::Icon;
 }
 void SaveWidgetStyle(widget::Style style) {
@@ -1561,12 +1562,14 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
     {   // Battery style: three ways of drawing the taskbar strip, or tray icons
         HMENU sub = CreatePopupMenu();
         AppendMenuW(sub, MF_STRING, ID_STYLE_ICON, T(L"Icon"));
-        AppendMenuW(sub, MF_STRING, ID_STYLE_COMPACT, T(L"Icon (compact)"));
+        AppendMenuW(sub, MF_STRING, ID_STYLE_COMPACT_PERCENT, T(L"Icon (compact, percentage)"));
+        AppendMenuW(sub, MF_STRING, ID_STYLE_COMPACT_BAR, T(L"Icon (compact, bar)"));
         AppendMenuW(sub, MF_STRING, ID_STYLE_RING, T(L"Ring"));
         AppendMenuW(sub, MF_STRING, ID_STYLE_TRAY_ICON, T(L"Tray (device icon)"));
         AppendMenuW(sub, MF_STRING, ID_STYLE_TRAY_PERCENT, T(L"Tray (battery percentage)"));
         UINT checked = !g_wantWidget                           ? (g_trayDeviceIcons ? ID_STYLE_TRAY_ICON : ID_STYLE_TRAY_PERCENT)
-                     : g_widgetStyle == widget::Style::Compact ? ID_STYLE_COMPACT
+                     : g_widgetStyle == widget::Style::CompactPercent ? ID_STYLE_COMPACT_PERCENT
+                     : g_widgetStyle == widget::Style::CompactBar ? ID_STYLE_COMPACT_BAR
                      : g_widgetStyle == widget::Style::Ring    ? ID_STYLE_RING : ID_STYLE_ICON;
         CheckMenuRadioItem(sub, ID_STYLE_ICON, ID_STYLE_TRAY_PERCENT, checked, MF_BYCOMMAND);
         AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
@@ -1788,10 +1791,12 @@ void RunMenuCommand(UINT cmd, const MenuContext& ctx) {
             SetBeforeApps(!g_beforeApps);
             break;
         case ID_STYLE_ICON:
-        case ID_STYLE_COMPACT:
+        case ID_STYLE_COMPACT_PERCENT:
+        case ID_STYLE_COMPACT_BAR:
         case ID_STYLE_RING:
-            SetWidgetStyle(cmd == ID_STYLE_COMPACT ? widget::Style::Compact
-                           : cmd == ID_STYLE_RING  ? widget::Style::Ring : widget::Style::Icon);
+            SetWidgetStyle(cmd == ID_STYLE_COMPACT_PERCENT ? widget::Style::CompactPercent
+                           : cmd == ID_STYLE_COMPACT_BAR   ? widget::Style::CompactBar
+                           : cmd == ID_STYLE_RING          ? widget::Style::Ring : widget::Style::Icon);
             SetMode(true);
             break;
         case ID_STYLE_TRAY_ICON:
@@ -1874,7 +1879,7 @@ bool KeepsMenuOpen(UINT id) {
         case ID_RUNTIME_WIDGET: case ID_WIDGET_BACKGROUND: case ID_MONITOR_ALL: case ID_MONITOR_MAIN: case ID_BRAND_COLORS:
         case ID_PERCENT_SIGN: case ID_CONNECTION_ICONS: case ID_MAKE_ROOM:
         case ID_PLACE_AUTO: case ID_PLACE_TOP: case ID_PLACE_TRAY: case ID_PLACE_BOTTOM: case ID_FAR_LEFT: case ID_BEFORE_APPS:
-        case ID_STYLE_ICON: case ID_STYLE_COMPACT: case ID_STYLE_RING: case ID_STYLE_TRAY_ICON: case ID_STYLE_TRAY_PERCENT:
+        case ID_STYLE_ICON: case ID_STYLE_COMPACT_PERCENT: case ID_STYLE_COMPACT_BAR: case ID_STYLE_RING: case ID_STYLE_TRAY_ICON: case ID_STYLE_TRAY_PERCENT:
         case ID_MODE_MYFINDER:
         case ID_AUTO_UPDATE:
             return true;

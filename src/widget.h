@@ -51,9 +51,12 @@ void SetBackground(bool on);
 void SetShowPercentSign(bool on);
 // How each device is drawn (kept across Create/Destroy):
 //  * Icon: icon + percentage in one row
-//  * Compact: icon above the percentage, narrower; only where the taskbar is tall enough, else Icon
+//  * CompactPercent: icon above the percentage and its level bar, narrower; only where the taskbar is tall
+//    enough, else Icon
+//  * CompactBar: the same with the level bar only, no number (a level that is not a number still shows as text)
 //  * Ring: the device icon inside a ring that fills with the charge; one-row taskbars only, else Icon
-enum class Style { Icon = 0, Compact = 1, Ring = 2 };
+// The values are stored in the settings.
+enum class Style { Icon = 0, CompactPercent = 1, Ring = 2, CompactBar = 3 };
 void SetStyle(Style style);
 // Small wireless mark after the level of devices on a 2.4 GHz receiver (kept across Create/Destroy).
 void SetConnectionIcons(bool on);

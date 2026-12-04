@@ -832,6 +832,11 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
         out.push_back(std::move(icon));
         std::wstring t = !it.text.empty() ? it.text : it.percent >= 0 ? std::to_wstring(it.percent) + (g_showPercentSign ? L"%" : L"") : L"?";
         Piece label{ RenderMask(t, text, g_light), tc, a, mark || link ? Px(2) : 0 };
+        if (g_style == widget::Style::CompactBar && it.percent >= 0) {
+            // Bar only: no number, just room for the bar as wide as the icon (its height adds nothing).
+            label.m = Mask{};
+            label.m.w = out[glyph].m.w;
+        }
         if (it.percent >= 0) {
             label.barPct = it.percent;
             // Blue while charging, red when low; otherwise the brand color, or the percentage's own color.
@@ -869,7 +874,8 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
     bool vertical = barH > barW;  // per bar: a secondary taskbar can be docked differently from the main one
     const int stackedBarRoom = hasBar ? barRoom : 0;
     const int stackedPadding = Px(2);  // Minimum space above and below the stack (small: fits 40 px taskbars).
-    bool stacked = !vertical && g_style == widget::Style::Compact && !slots.empty() &&
+    bool compact = g_style == widget::Style::CompactPercent || g_style == widget::Style::CompactBar;
+    bool stacked = !vertical && compact && !slots.empty() &&
                    barH >= iconH + rowGap + textH + stackedBarRoom + 2 * stackedPadding;
     if (vertical) {
         // One block per device, centred in the bar's width: icon, then the percentage (and bolt) under it.
