@@ -1739,7 +1739,7 @@ void ShowMenu() {
         icons.SetLast(m, 0xEA8F);  // Ringer
     }
     AppendMenuW(m, MF_STRING | (battery_history::GetStore().samples.empty() ? MF_GRAYED : 0), ID_CLEAR_ALL_HISTORY,
-                T(L"Clear all battery history..."));
+                T(L"Clear all battery history"));
     icons.SetLast(m, 0xE74D);  // Delete
     AppendMenuW(m, MF_STRING, ID_DASHBOARD, T(L"Device dashboard..."));
     AppendMenuW(m, MF_STRING, ID_REFRESH, T(L"Refresh now"));
