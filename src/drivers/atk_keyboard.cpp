@@ -162,7 +162,7 @@ void PollZ87(PollContext& ctx) {
 
 void PollAtkKeyboard(PollContext& ctx) {
     PollZ87(ctx);
-    static ULONGLONG lastAsk = 0;
+    static ULONGLONG nextAsk = 0;
     static int lastPercent = -1;
     static bool lastCharging = false;
     for (USHORT pid : { kCable, kReceiver }) {  // the cable wins when both are connected
@@ -179,14 +179,16 @@ void PollAtkKeyboard(PollContext& ctx) {
             s.via = cable ? L"USB cable" : L"2.4 GHz receiver";
             s.graceSec = 1800;
             ULONGLONG now = GetTickCount64();
-            bool ask = cable || !lastAsk || now - lastAsk >= kReceiverIntervalMs;
+            bool ask = cable || now >= nextAsk;
             int percent = -1;
             bool charging = false;
             if (ask) {
-                lastAsk = now;
                 if (ReadBattery(*c, model->vgn, percent, charging)) {
                     lastPercent = percent;
                     lastCharging = charging;
+                    nextAsk = now + kReceiverIntervalMs;
+                } else {
+                    nextAsk = now + (lastPercent < 0 ? 30 * 1000 : kReceiverIntervalMs);
                 }
             }
             if (ask && percent < 0) {
