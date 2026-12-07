@@ -32,7 +32,7 @@ std::vector<DeviceStatus> PollAllDevices() {
     PollAula(ctx);           // AULA / MCHOSE wireless keyboards
     PollNinjutso(ctx);       // Sora V2 / Ten on their 1K receivers
     PollRapoo(ctx);          // Rapoo VT gaming mice (passive status reports)
-    return ctx.out;
+    return DedupeByKey(std::move(ctx.out));
 }
 
 std::wstring DumpHidCollections() {

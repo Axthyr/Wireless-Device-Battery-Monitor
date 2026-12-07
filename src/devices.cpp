@@ -166,7 +166,7 @@ std::vector<DeviceStatus> PollAllDevices() {
     PollArmorX(ctx);  // claims 045E:0B12 so the Xbox fallback skips the dongle's fake "Full" (PR #145)
     PollXInput(ctx);
     PollUnsupported(ctx);  // menu only: "No battery info"
-    return ctx.out;
+    return DedupeByKey(std::move(ctx.out));
 }
 
 std::wstring DumpHidCollections() {
