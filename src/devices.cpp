@@ -59,6 +59,7 @@ std::vector<DeviceStatus> PollAllDevices() {
     PollZenith(ctx);
     PollDarmoshark(ctx);
     PollDarmosharkNrf(ctx);
+    PollWaizowlOgm(ctx);
     PollAtkSerial(ctx);  // before Kysona, which shares the ATK vendor id
     PollAtkMercury(ctx); // before Kysona, which must not send mouse queries to the Mercury receiver
     PollAtkKeyboard(ctx);
