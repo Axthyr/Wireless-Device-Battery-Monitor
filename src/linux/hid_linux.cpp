@@ -293,6 +293,10 @@ bool HidDev::GetFeature(BYTE reportId, std::vector<BYTE>& out) {
     return ioctl(fd_, HIDIOCGFEATURE(out.size()), out.data()) >= 0;
 }
 
+// hidraw exposes no equivalent of HidD_GetInputReport: an input report cannot be fetched on
+// demand through the control pipe. Drivers that depend on it simply take their other path.
+bool HidDev::GetInputReport(BYTE, std::vector<BYTE>&) { return false; }
+
 bool HidDev::GetFeatureByte(BYTE reportId, BYTE& value) {
     if (!ok() || !reportId || c_.featLen() < 2) return false;
     BYTE report[] = {reportId, 0xff};
