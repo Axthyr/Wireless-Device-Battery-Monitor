@@ -81,6 +81,7 @@ void PollPiao(PollContext& ctx);      // IPI PIAO mouse (372E:1014 receiver / wi
 void PollZenith(PollContext& ctx);    // Zenith Pro mouse (260D:1114 receiver, 1143 cable)
 void PollDarmoshark(PollContext& ctx); // Darmoshark M3 over its 2.4 GHz receiver
 void PollDarmosharkNrf(PollContext& ctx); // Darmoshark M3S Pro on the Nordic 1K receiver (1915:0723)
+void PollWaizowlOgm(PollContext& ctx); // WAIZOWL OGM Wireless receiver (1915:0727)
 void PollAtkSerial(PollContext& ctx); // ATK N9 Pro / N9 Ultra headsets (virtual COM port)
 void PollAtkMercury(PollContext& ctx); // ATK Mercury I / M1 headset (373B:107C receiver)
 void PollKeychron(PollContext& ctx);  // Keychron mice (incl. Ultra-Link 8K receiver), Nape Pro trackball (Link-KM receiver), keyboards with battery firmware
