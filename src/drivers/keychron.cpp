@@ -238,31 +238,46 @@ std::wstring LegacyName(USHORT pid) {
     }
 }
 
-void PollLegacy(PollContext& ctx) {
-    for (USHORT rpid : {kLegacyA, kLegacyC}) {
-        for (const HidColl* c : ctx.Find(0x3434, rpid, [](const HidColl& c) { return c.page() == 0x8C && c.featLen() >= 16; })) {
-            HidDev d;
-            if (!d.Open(*c) && !d.OpenFeatureOnly(*c)) continue;
-            if (!d.SetFeature({kLegacyReport, kLegacyStatus})) continue;
-            std::vector<BYTE> r;
-            bool got = false;
-            for (int i = 0; i < 5 && !got; i++) {  // the reply is usually there at once; give the mouse up to ~200 ms
-                Sleep(40);
-                got = d.GetFeature(kLegacyReport, r) && r.size() >= 13 && r[0] == kLegacyReport && r[1] == kLegacyStatus;
-            }
-            if (!got || r[2] != 0x01 || (USHORT)(r[4] | (r[5] << 8)) != 0x3434 || r[11] > 100) continue;
-            USHORT mpid = (USHORT)(r[6] | (r[7] << 8));
-            DeviceStatus s;
-            s.key = L"keychron:" + Hex4(mpid);
-            s.name = LegacyName(mpid);
-            s.kind = DeviceKind::Mouse;
-            s.via = L"2.4 GHz receiver";
-            s.percent = r[11];
-            s.charging = r[12] == 0x01;
-            ctx.Add(s, 0x3434, rpid);
-            break;
+// Reads the 51 06 status from the page-0x8C collection of `pid`. A mouse on its USB cable enumerates as
+// its own pid (e.g. 3434:D033 for an M3) with the same page-0x8C collection and 1001-byte feature report
+// as the receiver (issue #4255), so the same status request is sent to it; its key matches the receiver
+// reading, so the history continues while it charges. The wired reply is untested on hardware: it is
+// only accepted with the ok byte, Keychron's vendor id and a level of 0-100.
+bool PollLegacyDevice(PollContext& ctx, USHORT pid, bool wired) {
+    for (const HidColl* c : ctx.Find(0x3434, pid, [](const HidColl& c) { return c.page() == 0x8C && c.featLen() >= 16; })) {
+        HidDev d;
+        if (!d.Open(*c) && !d.OpenFeatureOnly(*c)) continue;
+        if (!d.SetFeature({kLegacyReport, kLegacyStatus})) continue;
+        std::vector<BYTE> r;
+        bool got = false;
+        for (int i = 0; i < 5 && !got; i++) {  // the reply is usually there at once; give the mouse up to ~200 ms
+            Sleep(40);
+            got = d.GetFeature(kLegacyReport, r) && r.size() >= 13 && r[0] == kLegacyReport && r[1] == kLegacyStatus;
         }
+        if (!got || r[2] != 0x01 || (USHORT)(r[4] | (r[5] << 8)) != 0x3434 || r[11] > 100) continue;
+        USHORT mpid = wired ? pid : (USHORT)(r[6] | (r[7] << 8));
+        DeviceStatus s;
+        s.key = L"keychron:" + Hex4(mpid);
+        // The mouse moved to its cable: the receiver may still answer for it, but the cable reading wins.
+        bool listed = false;
+        for (const auto& o : ctx.out) listed = listed || o.key == s.key;
+        if (listed) { ctx.Claim(0x3434, pid); return true; }
+        s.name = LegacyName(mpid);
+        s.kind = DeviceKind::Mouse;
+        s.via = wired ? L"USB cable" : L"2.4 GHz receiver";
+        s.percent = r[11];
+        s.charging = r[12] == 0x01;
+        ctx.Add(s, 0x3434, pid);
+        return true;
     }
+    return false;
+}
+
+void PollLegacy(PollContext& ctx) {
+    // Wired first: the mouse pids the 1K receiver reports, as they enumerate on their own USB cable.
+    for (USHORT mpid : std::initializer_list<USHORT>{0xD032, 0xD033, 0xD035, 0xD036, 0xD03B, 0xD03D, 0xD03E, 0xD03F, 0xD044})
+        PollLegacyDevice(ctx, mpid, true);
+    for (USHORT rpid : {kLegacyA, kLegacyC}) PollLegacyDevice(ctx, rpid, false);
 }
 
 constexpr USHORT kUltraLink8k = 0xD028;  // Keychron Ultra-Link 8K receiver
