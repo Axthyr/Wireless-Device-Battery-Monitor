@@ -341,7 +341,11 @@ void PollUltraLink(PollContext& ctx) {
 }
 
 constexpr USHORT kBm25 = 0xD062;
+constexpr USHORT kM6InSlot = 0xD064;  // slot pid of the Keychron M6 / M6S
 
+// BM25 on its cable or the Link-KM (D026), or an M6 / M6S on the Link-KM (D026). The M6S sits in a D026
+// slot as 3434:D064 (issue #298), the same pid the M6 reports on the D029 Link-KM, so it gets the same
+// B5 03 / B3 06 queries the BM25 answers through this receiver.
 void PollBm25(PollContext& ctx) {
     // Prefer the cable while charging. Use the same key across both transports.
     for (USHORT pid : {kBm25, kLinkKm}) {
@@ -352,23 +356,24 @@ void PollBm25(PollContext& ctx) {
             HidDev d;
             if (!d.Open(*c)) continue;
             std::vector<BYTE> r;
+            USHORT mouse = kBm25;
             if (!wired) {
                 if (!UltraQuery(d, kUltraReceiverReport, 0x03, r, 0xB6)) continue;
-                bool connected = false;
+                mouse = 0;
                 for (int off : {3, 8, 13}) {
                     const USHORT vid = (USHORT)(r[off] | (r[off + 1] << 8));
                     const USHORT model = (USHORT)(r[off + 2] | (r[off + 3] << 8));
-                    if (vid == 0x3434 && model == kBm25 && r[off + 4] == 1) connected = true;
+                    if (vid == 0x3434 && (model == kBm25 || model == kM6InSlot) && r[off + 4] == 1 && !mouse) mouse = model;
                 }
-                if (!connected) continue;
+                if (!mouse) continue;
             }
             if (!UltraQuery(d, kUltraMouseReport, 0x06, r, 0xB4)) continue;
             const BYTE power = r[20];  // payload byte 19
             const int percent = power & 0x7F;
             if (power == 0 || percent > 100) continue;
             DeviceStatus s;
-            s.key = L"keychron:" + Hex4(kBm25);
-            s.name = L"Keychron BM25";
+            s.key = L"keychron:" + Hex4(mouse);
+            s.name = mouse == kBm25 ? L"Keychron BM25" : L"Keychron M6";
             s.kind = DeviceKind::Mouse;
             s.via = wired ? L"USB cable" : L"2.4 GHz receiver";
             s.percent = percent;

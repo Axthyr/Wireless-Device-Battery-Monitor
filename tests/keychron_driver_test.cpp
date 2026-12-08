@@ -408,8 +408,17 @@ int main() {
     assert(ctx.out[0].percent == 13 && ctx.out[0].charging && ctx.out[0].via == L"USB cable");
     assert((writes == std::vector<std::vector<BYTE>>{ kUltraAskBase }));
 
+    // M6 / M6S on Link-KM (D026, slot pid D064, issue #298): same queries, its own key.
+    auto m6Slot = bm25Slot;
+    m6Slot[5] = 0x64;
+    ctx = Poll(bm25Receiver, { { { 0xB5, 0x03 }, m6Slot },
+                               { { 0xB3, 0x06 }, UltraReply(0xB4, 0x06, { { 19, 0xD5 } }) } });
+    assert((writes == std::vector<std::vector<BYTE>>{ kUltraAskSlots, kUltraAskBase }));
+    assert(ctx.out.size() == 1 && ctx.out[0].key == L"keychron:D064" && ctx.out[0].name == L"Keychron M6");
+    assert(ctx.out[0].percent == 85 && ctx.out[0].charging && ctx.out[0].kind == DeviceKind::Mouse);
+
     auto otherSlot = bm25Slot;
-    otherSlot[5] = 0x64;  // another Link-KM mouse, not a BM25
+    otherSlot[5] = 0x99;  // another Link-KM mouse, neither a BM25 nor an M6
     ctx = Poll(bm25Receiver, { { { 0xB5, 0x03 }, otherSlot } });
     assert(ctx.out.empty() && writes.size() == 1 && writes[0] == kUltraAskSlots);
     auto offlineSlot = bm25Slot;
