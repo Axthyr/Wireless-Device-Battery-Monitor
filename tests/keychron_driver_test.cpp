@@ -310,6 +310,26 @@ int main() {
     assert(ctx.out.size() == 1 && ctx.out[0].percent == 100 && ctx.out[0].charging);
     assert(ctx.out[0].name == L"Keychron mouse" && ctx.IsClaimed(0x3434, 0xD031));
 
+    // M3 on its USB cable (3434:D033, issue #4255): the same status request on the mouse's own page-0x8C
+    // collection; same key as the receiver reading, listed as wired and charging.
+    ctx = PollReceiver1k(LegacyCollection(0xD033), Status(0x01, 0x3434, 0xD033, 64, 0x01));
+    assert((featureWrites == std::vector<std::vector<BYTE>>{ { 0x51, 0x06 } }));
+    assert(ctx.out.size() == 1 && ctx.out[0].key == L"keychron:D033" && ctx.out[0].name == L"Keychron M3");
+    assert(ctx.out[0].via == L"USB cable" && ctx.out[0].percent == 64 && ctx.out[0].charging);
+    assert(ctx.IsClaimed(0x3434, 0xD033));
+    // Cable and receiver both present: one entry, the cable reading; the receiver is claimed too.
+    featureReply = Status(0x01, 0x3434, 0xD033, 64, 0x01);
+    featureWrites.clear();
+    featureQueued = false;
+    ctx = PollContext{};
+    ctx.colls = { LegacyCollection(0xD033), legacyA };
+    PollKeychron(ctx);
+    assert(ctx.out.size() == 1 && ctx.out[0].via == L"USB cable");
+    assert(ctx.IsClaimed(0x3434, 0xD030));
+    // A wired reply with a foreign vendor id is not a reading.
+    ctx = PollReceiver1k(LegacyCollection(0xD033), Status(0x01, 0x1234, 0xD033, 64, 0));
+    assert(ctx.out.empty() && ctx.claimed.empty());
+
     // Error status, foreign vendor id, battery out of range, or no reply: nothing listed or claimed.
     for (const auto& bad : { Status(0x00, 0x3434, 0xD033, 50, 0), Status(0x01, 0x1234, 0xD033, 50, 0),
                              Status(0x01, 0x3434, 0xD033, 101, 0), std::vector<BYTE>{} }) {
